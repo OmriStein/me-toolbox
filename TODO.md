@@ -21,16 +21,38 @@ Things to improve or fix, found while reviewing the codebase.
   (both normal and torsion stress are involved), `ultimate_tensile_strength=fastener.bolt.tensile_strength`,
   `yield_strength=fastener.bolt.yield_strength`. Verified end-to-end via the notebook and a new
   regression test in `test_bolt_pattern.py`.
-- [ ] `ExtensionSpring.weight` (inherited unchanged from `HelicalCompressionSpring`) reads
-  `self.total_coils`, but `ExtensionSpring.total_coils` deliberately overrides that to raise
-  `NotImplementedError` ("has no use in ExtensionSpring") — so `.weight` is unusable on any
-  `ExtensionSpring` instance. Looks unintentional; probably should use `self.body_coils` for
-  extension springs, or `weight` needs its own `ExtensionSpring` override. Found while writing
-  `test_extension_spring.py` (pinned down as `test_weight_raises_due_to_total_coils`).
-- [ ] `ExtensionSpring.__repr__` (extension_spring.py:20) — the `hook_shear_yield_percent=...`
-  field actually interpolates `self.hook_normal_yield_percent` instead of
-  `self.hook_shear_yield_percent`. Copy-paste bug, cosmetic (only affects `repr()` output) but
-  easy one-line fix.
+- [ ] **`ExtensionSpring.weight` always raises `NotImplementedError`.** It's not overridden, so
+  it inherits `HelicalCompressionSpring.weight` (helical_compression_spring.py:250-259)
+  unchanged, which computes coil volume and multiplies by `self.total_coils`. But
+  `ExtensionSpring.total_coils` (extension_spring.py:109-112) deliberately overrides that to
+  always raise `NotImplementedError("total_coils is inherited from HelicalCompressionSpring "
+  "but has no use in ExtensionSpring")` — total_coils (`active_coils + end_coils`, an
+  ends-treatment concept) genuinely doesn't apply to extension springs, which is why
+  `ExtensionSpring` already defines the right replacement, `body_coils`
+  (extension_spring.py:104-107, `active_coils - shear_modulus/elastic_modulus`), and uses it
+  everywhere else that used to reference `total_coils`. `weight` is the one place that swap was
+  missed — it was never overridden at all, so it's still silently calling into the
+  now-disabled `total_coils`. Net effect: calling `.weight` on *any* `ExtensionSpring` instance,
+  with any inputs, unconditionally raises — not an edge case, the property is just dead.
+  **Fix:** override `weight` in `ExtensionSpring` using `self.body_coils` in place of
+  `self.total_coils` (same formula otherwise). Open judgment call, not part of the bug fix:
+  even corrected, this only estimates body-coil mass — extension springs also have hook mass,
+  which this formula doesn't account for; whether that's worth modeling is a design decision,
+  not a bug. Found while writing `test_extension_spring.py`
+  (pinned down as `test_weight_raises_due_to_total_coils`).
+- [ ] **`ExtensionSpring.__repr__` never shows the actual hook shear yield percent**
+  (extension_spring.py:20). `hook_normal_yield_percent` and `hook_shear_yield_percent` are two
+  distinct, both-required constructor parameters (extension_spring.py:30-31). But the `__repr__`
+  f-string has:
+  ```python
+  f"hook_normal_yield_percent={self.hook_normal_yield_percent}, "   # line 19
+  f"hook_shear_yield_percent={self.hook_normal_yield_percent}, "    # line 20 <- wrong attribute
+  ```
+  Line 20's label says `hook_shear_yield_percent=` but interpolates `self.hook_normal_yield_percent`
+  again (the same attribute line 19 already printed) — so `repr()` prints the normal-yield value
+  twice and never shows the real shear-yield value. Purely cosmetic: `hook_shear_yield_percent`
+  is stored and used correctly everywhere else, only its display in `__repr__` is wrong.
+  **Fix:** change line 20's interpolation to `self.hook_shear_yield_percent`.
 - [ ] `me_toolbox/gears/gear.py` `Kb` property (see `FIXME` at
   `me_toolbox/fatigue/endurance_limit.py:76`) — falls through and returns `None` silently when
   `de` is outside `2.79-254`, instead of raising or covering the full range.
