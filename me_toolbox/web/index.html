@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>me_toolbox</title>
+<style>
+  /* Everything is inline: the app runs with no internet connection. */
+  :root { --bg:#1e2227; --panel:#262b32; --panel2:#2d333b; --ink:#e6e9ee; --muted:#8a94a3;
+          --acc:#f59e0b; --line:#3a414b; --bad:#f87171; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; display:grid; grid-template-rows:38px 1fr;
+         font:13px/1.4 "Segoe UI", system-ui, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#15181c; display:flex; align-items:center; gap:16px; padding:0 14px;
+           border-bottom:1px solid var(--line); }
+  header b { color:#fff; }
+  header span { color:var(--muted); }
+  main { display:grid; grid-template-columns: 240px 1fr 340px; min-height:0; }
+  nav { background:var(--panel); border-right:1px solid var(--line); overflow:auto; padding:10px; }
+  nav h4 { margin:12px 6px 6px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  nav button { display:block; width:100%; text-align:left; background:none; border:0; color:var(--ink);
+               padding:6px 10px 6px 18px; border-radius:3px; cursor:pointer; font:inherit; }
+  nav button:hover { background:var(--panel2); }
+  nav button.on { background:#3b3420; color:#fff; }
+  section { overflow:auto; padding:16px 22px; }
+  section h2 { margin:0 0 14px; font-size:17px; }
+  form { display:grid; grid-template-columns: minmax(180px, 260px) 1fr; gap:8px 14px; align-items:center; max-width:640px; }
+  form label { color:var(--ink); }
+  form label small { color:var(--muted); display:block; font-size:11px; }
+  input, select, textarea { background:#171a1e; border:1px solid var(--line); color:var(--ink);
+                            padding:5px 7px; border-radius:3px; font:inherit; width:100%; }
+  input[type=checkbox] { width:auto; justify-self:start; }
+  textarea { font-family: Consolas, monospace; font-size:12px; min-height:60px; resize:vertical; }
+  .unit { color:var(--muted); margin-left:6px; font-size:12px; }
+  .row { display:flex; align-items:center; gap:6px; }
+  aside { background:var(--panel); border-left:1px solid var(--line); overflow:auto; padding:16px; }
+  aside h4 { margin:0 0 10px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td.v { text-align:right; font-weight:600; font-variant-numeric: tabular-nums; color:#fff; word-break:break-word; }
+  .error { color:var(--bad); background:#3a1f1f; padding:8px 10px; border-radius:4px; margin-bottom:10px; }
+  .notes { margin-top:14px; color:var(--muted); font-size:12px; white-space:pre-wrap; }
+  .hint { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <b>me_toolbox</b><span id="study">Calculator</span><span>Offline · AGMA / Shigley</span>
+</header>
+<main>
+  <nav id="tree"></nav>
+  <section>
+    <h2 id="title">Loading…</h2>
+    <form id="form" autocomplete="off"></form>
+  </section>
+  <aside>
+    <h4>Results</h4>
+    <div id="error"></div>
+    <table><tbody id="results"><tr><td class="hint">Pick a calculator on the left.</td></tr></tbody></table>
+    <div class="notes" id="notes"></div>
+  </aside>
+</main>
+<script>
+"use strict";
+let specs = [];
+let current = null;
+let timer = null;
+const el = (tag, props = {}, ...kids) => {
+  const node = document.createElement(tag);
+  Object.assign(node, props);
+  kids.forEach(k => node.append(k));
+  return node;
+};
+
+function fieldInput(f) {
+  if (f.type === "choice") {
+    const sel = el("select", { name: f.name });
+    f.options.forEach(o => sel.append(el("option", { value: o, textContent: o, selected: o === f.default })));
+    return sel;
+  }
+  if (f.type === "bool") {
+    return el("input", { type: "checkbox", name: f.name, checked: !!f.default });
+  }
+  if (f.type === "json") {
+    return el("textarea", { name: f.name, value: JSON.stringify(f.default), spellcheck: false });
+  }
+  return el("input", { type: "number", name: f.name, value: f.default, step: "any" });
+}
+
+function readForm() {
+  const values = {};
+  for (const f of current.inputs) {
+    const node = document.querySelector(`[name="${f.name}"]`);
+    values[f.name] = f.type === "bool" ? node.checked : node.value;
+  }
+  return values;
+}
+
+function buildForm() {
+  const form = document.getElementById("form");
+  form.replaceChildren();
+  for (const f of current.inputs) {
+    const label = el("label", {}, f.label, f.unit ? el("small", { textContent: f.unit }) : "");
+    const input = fieldInput(f);
+    input.addEventListener("input", schedule);
+    input.addEventListener("change", schedule);
+    const wrap = f.type === "bool" || f.type === "json" ? el("div", { className: "row" }, input) : input;
+    form.append(label, wrap);
+  }
+}
+
+function schedule() {
+  clearTimeout(timer);
+  timer = setTimeout(calculate, 300);
+}
+
+async function calculate() {
+  if (!current) return;
+  const errBox = document.getElementById("error");
+  let values;
+  try {
+    values = readForm();
+  } catch (e) { return; }
+  const res = await fetch(`/api/calculators/${current.id}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values)
+  });
+  const data = await res.json();
+  const tbody = document.getElementById("results");
+  const notes = document.getElementById("notes");
+  tbody.replaceChildren();
+  notes.textContent = "";
+  if (!res.ok) {
+    errBox.replaceChildren(el("div", { className: "error", textContent: data.error }));
+    return;
+  }
+  errBox.replaceChildren();
+  for (const [label, value] of data.results) {
+    tbody.append(el("tr", {}, el("td", { textContent: label }), el("td", { className: "v", textContent: value })));
+  }
+  notes.textContent = data.notes.join("\n");
+}
+
+function select(spec, button) {
+  current = spec;
+  document.querySelectorAll("#tree button").forEach(b => b.classList.toggle("on", b === button));
+  document.getElementById("title").textContent = spec.title;
+  document.getElementById("study").textContent = `${spec.domain} › ${spec.title}`;
+  buildForm();
+  calculate();
+}
+
+async function init() {
+  specs = await (await fetch("/api/calculators")).json();
+  const tree = document.getElementById("tree");
+  let domain = null;
+  for (const spec of specs) {
+    if (spec.domain !== domain) {
+      domain = spec.domain;
+      tree.append(el("h4", { textContent: domain }));
+    }
+    const button = el("button", { textContent: spec.title });
+    button.addEventListener("click", () => select(spec, button));
+    tree.append(button);
+  }
+  tree.querySelector("button").click();
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+import json
+import threading
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from unittest import TestCase
+
+from me_toolbox.web.calculators import CALCULATORS, run
+from me_toolbox.web.server import Handler
+
+
+class TestCalculators(TestCase):
+    def test_every_calculator_runs_with_defaults(self):
+        for calc_id in CALCULATORS:
+            with self.subTest(calculator=calc_id):
+                self.assertTrue(run(calc_id, {}))
+
+    def test_input_is_converted_from_text(self):
+        # the page sends numbers and JSON as text
+        result = dict(run('transmission', {'power': '5000'}))
+        self.assertIn('Centre distance', result)
+
+
+class TestApi(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        cls.base = f'http://127.0.0.1:{cls.httpd.server_address[1]}'
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def test_page_and_spec_list(self):
+        page = urllib.request.urlopen(self.base + '/').read().decode()
+        self.assertIn('me_toolbox', page)
+        specs = json.load(urllib.request.urlopen(self.base + '/api/calculators'))
+        self.assertEqual({s['id'] for s in specs}, set(CALCULATORS))
+
+    def test_calculate_round_trip(self):
+        req = urllib.request.Request(self.base + '/api/calculators/compression_spring',
+                                     data=b'{}', headers={'Content-Type': 'application/json'})
+        data = json.load(urllib.request.urlopen(req))
+        labels = [label for label, _ in data['results']]
+        self.assertIn('Spring index C', labels)
+
+    def test_bad_input_returns_400_with_message(self):
+        body = json.dumps({'wire_diameter': '0', 'spring_diameter': '0'}).encode()
+        req = urllib.request.Request(self.base + '/api/calculators/compression_spring', data=body,
+                                     headers={'Content-Type': 'application/json'})
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req)
+        self.assertEqual(ctx.exception.code, 400)
