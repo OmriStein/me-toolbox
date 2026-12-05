@@ -53,3 +53,17 @@ class TestApi(TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             urllib.request.urlopen(req)
         self.assertEqual(ctx.exception.code, 400)
+
+
+class TestPagesBridge(TestCase):
+    def test_run_calc_returns_json_results(self):
+        from me_toolbox.web.pages_bridge import run_calc
+        data = json.loads(run_calc('compression_spring', '{}'))
+        self.assertTrue(data['ok'])
+        self.assertIn('Spring index C', [label for label, _ in data['results']])
+
+    def test_run_calc_reports_errors(self):
+        from me_toolbox.web.pages_bridge import run_calc
+        data = json.loads(run_calc('bolt', '{"diameter": "3"}'))  # M3 is outside the 8.8 table
+        self.assertFalse(data['ok'])
+        self.assertIn('Diameter', data['error'])

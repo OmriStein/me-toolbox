@@ -121,15 +121,12 @@ async function calculate() {
   try {
     values = readForm();
   } catch (e) { return; }
-  const res = await fetch(`/api/calculators/${current.id}`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values)
-  });
-  const data = await res.json();
+  const data = await runCalc(current.id, values);
   const tbody = document.getElementById("results");
   const notes = document.getElementById("notes");
   tbody.replaceChildren();
   notes.textContent = "";
-  if (!res.ok) {
+  if (!data.ok) {
     errBox.replaceChildren(el("div", { className: "error", textContent: data.error }));
     return;
   }
@@ -149,8 +146,25 @@ function select(spec, button) {
   calculate();
 }
 
+// Local server: calls the Python API. GitHub Pages build: window.calcReady runs Python in the browser.
+let backend = null;
+async function runCalc(id, values) {
+  if (backend) return backend.run(id, values);
+  const res = await fetch(`/api/calculators/${id}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values)
+  });
+  return { ok: res.ok, ...(await res.json()) };
+}
+
 async function init() {
-  specs = await (await fetch("/api/calculators")).json();
+  try {
+    backend = window.calcReady ? await window.calcReady : null;
+    specs = backend ? backend.specs : await (await fetch("/api/calculators")).json();
+  } catch (e) {
+    document.getElementById("title").textContent = "Could not start the calculators";
+    document.getElementById("error").replaceChildren(el("div", { className: "error", textContent: String(e) }));
+    return;
+  }
   const tree = document.getElementById("tree");
   let domain = null;
   for (const spec of specs) {
