@@ -19,7 +19,12 @@ def main():
         page.on('pageerror', lambda e: print(f'pageerror: {e}', flush=True))
         page.on('requestfailed', lambda r: print(f'request failed: {r.url} {r.failure}', flush=True))
         page.goto(URL)
-        page.wait_for_selector('#tree button', timeout=120_000)
+        try:
+            page.wait_for_selector('#tree button', timeout=120_000)
+        except Exception:  # show what the page says instead of a bare timeout
+            print('title:', page.locator('#title').inner_text(), flush=True)
+            print('error box:', page.locator('#error').inner_text(), flush=True)
+            raise
         titles = page.locator('#tree button').all_inner_texts()
         for title in titles:
             page.click(f'#tree button:text-is("{title}")')
