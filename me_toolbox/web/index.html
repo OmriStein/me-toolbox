@@ -35,7 +35,8 @@
   /* worksheet: one numbered step per group, in the order the textbook works the problem */
   section { overflow:auto; padding:22px 28px 60px; }
   section h2 { margin:0 0 2px; font-size:24px; font-weight:600; letter-spacing:-.01em; }
-  .lede { margin:0 0 20px; color:var(--graphite); max-width:60ch; }
+  .lede { margin:4px 0 6px; max-width:60ch; font-size:15px; }
+  .howto { margin:0 0 20px; color:var(--graphite); max-width:60ch; font-size:13px; }
   form { max-width:620px; }
   fieldset { border:0; border-top:1px solid var(--rule); margin:0; padding:12px 0 16px; display:grid;
              grid-template-columns:30px 1fr; column-gap:10px; }
@@ -51,6 +52,15 @@
                               border-radius:50%; background:var(--blue); vertical-align:middle; }
   .f .hint { grid-column:1 / -1; color:var(--graphite); font-size:12.5px; display:none; }
   .f:focus-within .hint { display:block; }
+  /* wide screens: every hint in its own column beside the field */
+  @media (min-width: 1300px) {
+    form { max-width:900px; }
+    .f { grid-template-columns:minmax(150px, 230px) 190px minmax(0, 1fr); }
+    .f .hint, .f:focus-within .hint { display:block; grid-column:auto; padding-left:6px; }
+    .f.bool { grid-template-columns:auto minmax(0, 1fr); }
+    .f.bool .hint { grid-column:2; padding-left:0; }
+    .f.tab .hint { grid-column:1; padding-left:0; }
+  }
   .box { display:flex; align-items:center; border:1px solid var(--rule); background:var(--sheet); }
   .box:focus-within { border-color:var(--blue); box-shadow:0 0 0 1px var(--blue); }
   .box input, .box select { border:0; outline:0; background:none; padding:5px 7px; width:100%; min-width:0; font:inherit; color:inherit; }
@@ -66,7 +76,7 @@
   details.more > div { border-left:2px solid var(--rule2); padding-left:10px; margin:2px 0 4px; }
   /* list inputs (clamped layers, bolt positions) */
   .f.tab { grid-template-columns:1fr; }
-  .rows { border:1px solid var(--rule); background:var(--sheet); width:100%; border-collapse:collapse; }
+  .rows { max-width:440px; border:1px solid var(--rule); background:var(--sheet); width:100%; border-collapse:collapse; }
   .rows th { font-weight:400; color:var(--graphite); font-size:12.5px; text-align:left; padding:4px 7px; border-bottom:1px solid var(--rule2); }
   .rows td { padding:0; border-bottom:1px solid var(--rule2); }
   .rows td input { border:0; background:none; font:inherit; padding:5px 7px; width:100%; }
@@ -97,9 +107,21 @@
   .checks { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
   .chip { font-size:12.5px; padding:1px 8px; border:1px solid currentColor; }
   .verdict.stale, #diagram.stale { opacity:.4; }
+  #advice { padding:12px 0 2px; }
+  #advice h4 { margin:0 0 6px; font-size:14px; font-weight:600; }
+  #advice ul { margin:0 0 10px; padding:0; list-style:none; display:grid; gap:6px; }
+  #advice li { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; align-items:baseline; }
+  #advice li span { color:var(--graphite); font-size:13px; }
+  #advice li.tip { grid-template-columns:1fr; border-left:3px solid var(--warn); padding-left:8px; }
+  #advice li.note { grid-template-columns:1fr; border-left:3px solid var(--rule); padding-left:8px; color:var(--graphite); font-size:13px; }
+  #advice li.tip b { font-weight:600; }
+  button.lever { background:var(--wash); border:1px solid transparent; color:var(--blue); padding:2px 8px; cursor:pointer; white-space:nowrap; }
+  button.lever:hover { border-color:var(--blue); }
   .error { color:var(--bad); border-left:3px solid var(--bad); background:#fbeceb; padding:8px 10px; margin:8px 0; }
   .wait { color:var(--graphite); }
-  #notes { margin-top:12px; color:var(--graphite); font-size:12.5px; white-space:pre-wrap; }
+  details.own > summary { cursor:pointer; color:var(--blue); font-size:13px; margin:2px 0 6px; }
+  details.own .solve { margin-bottom:6px; }
+  #s-out:not(:empty) { border:1px solid var(--rule); padding:8px 10px; margin:6px 0; display:grid; gap:6px; justify-items:start; }
   table { width:100%; border-collapse:collapse; }
   #all td { padding:4px 2px; border-bottom:1px solid var(--rule2); vertical-align:top; }
   td.v { text-align:right; font-weight:600; word-break:break-word; }
@@ -164,28 +186,29 @@
   <nav id="tree" aria-label="Calculators"></nav>
   <section>
     <h2 id="title">Loading…</h2>
-    <p class="lede">Fill the steps in order. Empty <i>auto</i> fields come from the standard tables.
+    <p class="lede"></p>
+    <p class="howto">Fill the steps in order. Empty <i>auto</i> fields come from the standard tables.
       Drag a field's name sideways to sweep its value and watch the verdict move.</p>
     <form id="form" autocomplete="off"></form>
   </section>
   <aside>
     <div class="verdict" id="verdict"><p class="wait">Pick a calculator.</p></div>
     <div id="error"></div>
-    <div id="diagram"></div>
-    <h3>Iterate <button class="b main" id="pin" type="button">Pin this design</button>
-      <button class="b" id="csv" type="button" hidden>Export CSV</button></h3>
-    <div class="cmp" id="pins"><span class="hint2">Pin a design, change a guess, and the two are compared here.</span></div>
-    <h3>Solve for a target</h3>
+    <div id="advice"></div>
+    <details class="own"><summary>Set your own target</summary>
     <div class="solve">Make <select id="s-result" aria-label="Result"></select> =
       <input id="s-target" type="number" step="any" value="1.5" aria-label="Target value">
       by changing <select id="s-input" aria-label="Input"></select> from
       <input id="s-lo" type="number" step="any" aria-label="Low end"> to
       <input id="s-hi" type="number" step="any" aria-label="High end">
-      <button class="b main" id="s-go" type="button">Solve</button></div>
+      <button class="b main" id="s-go" type="button">Solve</button></div></details>
     <div id="s-out"></div>
+    <div id="diagram"></div>
+    <h3>Compare designs <button class="b main" id="pin" type="button">Pin this design</button>
+      <button class="b" id="csv" type="button" hidden>Export CSV</button></h3>
+    <div class="cmp" id="pins"><span class="hint2">Pin a design, change a guess, and the two are compared here.</span></div>
     <details class="all" id="alldetails"><summary>All results</summary>
       <table id="all"><tbody id="results"></tbody></table></details>
-    <div id="notes"></div>
   </aside>
 </main>
 <div id="dragtip" hidden></div>
@@ -324,7 +347,6 @@ async function calculate() {
     data = { ok: false, error: String(e) };
   }
   const tbody = document.getElementById("results");
-  const notes = document.getElementById("notes");
   const diagram = document.getElementById("diagram");
   if (!data.ok) {
     errBox.replaceChildren(el("div", { className: "error", textContent: data.error.replace(/^\w+Error: /, "") }));
@@ -335,16 +357,17 @@ async function calculate() {
   errBox.replaceChildren();
   diagram.classList.remove("stale");
   tbody.replaceChildren(...data.results.map(([label, value]) =>
-    el("tr", {}, el("td", { textContent: label }), el("td", { className: "v", textContent: value }))));
+    el("tr", {}, el("td", { textContent: label }), el("td", { className: "v", textContent: pretty(label, value) }))));
   renderVerdict(data.results);
+  renderAdvice(data.results, values, data.notes);
   diagram.innerHTML = drawDiagram(values, data.results);
   if (focusHandle) { const h = diagram.querySelector(`[data-drag="${focusHandle}"]`); if (h) h.focus(); }
-  notes.textContent = data.notes.join("\n");
   last = { values, results: data.results };
   refreshTools();
 }
 
-function select(spec, button) {
+const HOWTO = document.querySelector(".howto").innerHTML;
+function select(spec, button, values = {}, from = "") {
   current = spec;
   document.querySelectorAll("#tree button").forEach(b => b.classList.toggle("on", b === button));
   document.getElementById("title").textContent = spec.title;
@@ -354,8 +377,28 @@ function select(spec, button) {
   document.getElementById("diagram").replaceChildren();
   document.getElementById("results").replaceChildren();
   document.getElementById("verdict").replaceChildren();
-  buildForm();
+  document.getElementById("advice").replaceChildren();
+  document.querySelector(".lede").textContent = spec.intro || "";
+  const howto = document.querySelector(".howto");
+  if (from) howto.textContent = `Carried over from ${from}: ${Object.keys(values).map(n =>
+    spec.inputs.find(i => i.name === n).label).join(", ")}. Values that differ from the textbook ones are marked with a dot.`;
+  else howto.innerHTML = HOWTO;  // fixed text from this page, not user input
+  buildForm(values);
   calculate();
+}
+
+// ---- Units and readable numbers for results (the library works in mm, N, MPa) ----
+const UNITS = [[/^ZE/, "√MPa"], [/safety|\bnf\b|\bnl\b|^[KYZ]|index|coils|constant|teeth|cycles|life|checks|\[mm\]|weight/i, ""],
+  [/velocity/i, "m/s"], [/torque/i, "N·m"], [/stiffness/i, "N/mm"], [/deflection/i, "rad"], [/hardness/i, "HB"],
+  [/area/i, "mm²"], [/stress|strength|\bSe\b|^Se'|^Sut|^Sp|^S[tc] |^[EG] used/, "MPa"], [/\bload\b|force|preload/i, "N"],
+  [/length|diameter|distance|pitch|width|clearance/i, "mm"]];
+const unitOf = label => (UNITS.find(([re]) => re.test(label)) || [, ""])[1];
+function pretty(label, value) {
+  if (/^inf\b/.test(value)) return "infinite";
+  const n = Number(value), a = Math.abs(n), u = unitOf(label);
+  if (value === "" || !Number.isFinite(n)) return value;
+  const text = a && (a >= 1e7 || a < 1e-3) ? n.toPrecision(3) : n.toLocaleString("en-US", { maximumSignificantDigits: 4 });
+  return u ? `${text} ${u}` : text;
 }
 
 // ---- Verdict: the weakest safety factor, all of them on one rail, and the pass/fail checks ----
@@ -384,10 +427,75 @@ function renderVerdict(results) {
     kids.push(rail);
   } else {  // calculators without a safety factor: lead with their first result
     const [l, v] = results[0];
-    kids.push(el("div", { className: "big" }, el("strong", { textContent: v }), el("span", { textContent: l })));
+    kids.push(el("div", { className: "big" }, el("strong", { textContent: pretty(l, v) }), el("span", { textContent: l })));
   }
   if (checks.length) kids.push(el("div", { className: "checks" }, ...checks.map(([l, v]) =>
     el("span", { className: `chip s-${v === "yes" ? "good" : "poor"}`, textContent: `${v === "yes" ? "✓" : "✗"} ${l}` }))));
+  box.replaceChildren(...kids);
+}
+
+// The library's printed notes, in plain words with what to do about them ([] = drop the note)
+const NOTES = [
+  [/No preload was entered so an estimated value was used\(([\d.]+)\)/, m =>
+    `Preload taken as ${fmt3(+m[1])} N, 75% of the proof load for a joint that is taken apart.`],
+  [/active_coils=([\d.]+) is not in range \[3,15\]/, m =>
+    `${fmt3(+m[1])} active coils is outside 3-15, so the rate may not be linear. Fewer coils: thinner wire, a larger coil or a stiffer rate.`],
+  [/spring index should be in range of \[(\d+),(\d+)\]/, m =>
+    `Spring index D/d is outside ${m[1]}-${m[2]}: low cracks during coiling, high tangles. Change D or d.`],
+  [/zeta=([\d.]+) is smaller then 0.15/, m =>
+    `Only ${fmt3(m[1] * 100)}% margin before the spring goes solid at Fmax (want 15%). Lower the rate or add coils.`],
+  [/set should ONLY be removed for static/, () => "Set removal is for static loads only: turn it off for cyclic loading."],
+  [/clearance between the spring and arbor after tension is applied is negative \(([-\d.e]+)\)/, m =>
+    `The coil closes onto the arbor (clearance ${fmt3(+m[1])} mm). Use a thinner arbor or a larger coil diameter.`],
+  [/YN > 1 but hardness ([\d.]+) has no graph/, m =>
+    `Pinion life is not shown: AGMA's low-cycle bending chart covers 160, 250 and 400 HB, not ${m[1]} HB.`],
+  [/ratio is should be higher than 1.2/, () => "A gear ratio below 1.2 is outside the AGMA charts."],
+  [/^No Undercut$|^Undercut Occurs$/, () => []],
+];
+const plainNote = n => { for (const [re, say] of NOTES) { const m = n.match(re); if (m) return say(m); } return n; };
+
+// ---- Advice: how to move the design on from here (levers, failed-check tips, next calculator) ----
+const TARGET = 1.5;
+function renderAdvice(results, values, notes = []) {
+  const box = document.getElementById("advice"), kids = [];
+  const sfs = results.filter(([l, v]) => SAFETY.test(l) && Number.isFinite(Number(v))).map(([l, v]) => [l, Number(v)]);
+  const usable = ([name]) => { const f = current.inputs.find(i => i.name === name), n = field(name);
+    return f && f.type === "number" && n.value !== "" && !n.closest(".f").hidden; };
+  if (sfs.length) {
+    const [gl, gn] = sfs.reduce((a, b) => b[1] < a[1] ? b : a);
+    const levers = (current.levers || []).filter(([, , re]) => !re || new RegExp(re, "i").test(gl)).filter(usable).slice(0, 3);
+    if (levers.length) {
+      kids.push(el("h4", { textContent: gn < TARGET ? `Raise ${gl} to ${TARGET}` : `There is room to save material: trim ${gl} to ${TARGET}` }),
+        el("ul", {}, ...levers.map(([name, why]) => {
+          const label = current.inputs.find(i => i.name === name).label;
+          const b = el("button", { className: "lever", type: "button", textContent: `Find ${label}` });
+          b.onclick = () => {
+            sRes.value = gl; document.getElementById("s-target").value = TARGET; sIn.value = name; defaultRange();
+            document.getElementById("s-go").click();
+
+          };
+          return el("li", {}, b, el("span", { textContent: why }));
+        })));
+    }
+  }
+  const failed = results.filter(([l, v]) => v === "no" && current.tips && current.tips[l]);
+  notes = notes.map(plainNote).flat();
+  if (failed.length || notes.length) kids.push(el("ul", {},
+    ...failed.map(([l]) => el("li", { className: "tip" }, el("b", { textContent: `${l}: no. ` }), current.tips[l])),
+    ...notes.map(n => el("li", { className: "note", textContent: n.replace(/^(Note|Warning|error):\s*/i, "") }))));
+  if (current.next) {
+    const [id, map, text] = current.next, spec = specs.find(x => x.id === id);
+    const b = el("button", { className: "b", type: "button", textContent: text });
+    b.onclick = () => {
+      const carry = {};
+      for (const [to, from] of Object.entries(map)) {
+        const row = results.find(r => r[0] === from);
+        carry[to] = row ? row[1] : values[from];
+      }
+      select(spec, [...document.querySelectorAll("#tree button")].find(x => x.textContent === spec.title), carry, current.title);
+    };
+    kids.push(el("h4", { textContent: "Next step" }), b);
+  }
   box.replaceChildren(...kids);
 }
 
@@ -839,17 +947,30 @@ async function solve() {
     try {
       const d = await runCalc(current.id, { ...base, [name]: String(x) });
       const row = d.ok && d.results.find(r => r[0] === label);
+      if (!d.ok) errors.add(d.error.replace(/^\w+Error: /, ""));
       return row ? { y: Number(row[1]) - target, results: d.results } : { y: NaN };
     } catch (e) { return { y: NaN }; }
   };
+  const errors = new Set();
   const N = 20, xs = Array.from({ length: N + 1 }, (_, i) => lo + (hi - lo) * i / N), ys = [];
   for (const x of xs) ys.push((await evaluate(x)).y);
   const cross = [];
   for (let i = 0; i < N; i++) if (finite(ys[i], ys[i + 1]) && (ys[i] === 0 || Math.sign(ys[i]) !== Math.sign(ys[i + 1]))) cross.push(i);
   if (!cross.length) {
-    const got = ys.filter(Number.isFinite).map(y => y + target);
-    return say(got.length ? `${label} only reaches ${fmt3(Math.min(...got))} to ${fmt3(Math.max(...got))} in this range, never ${target}. Try a wider range or another input.`
-                          : "The calculator fails across this whole range.");
+    // the closest the range gets, why the range stops (an input outside a table), and what to try next
+    const f = current.inputs.find(i => i.name === name), ok = xs.map((x, i) => [x, ys[i]]).filter(([, y]) => Number.isFinite(y));
+    if (!ok.length) return say(`The calculator fails across this whole range: ${[...errors][0] || "no result"}`);
+    const [bx, by] = ok.reduce((a, b) => Math.abs(b[1]) < Math.abs(a[1]) ? b : a), bxr = +bx.toPrecision(3);
+    const apply = el("button", { className: "b", type: "button", textContent: `Apply ${f.label} = ${bxr}` });
+    apply.onclick = () => { field(name).value = bxr; sOut.replaceChildren(); refreshForm(); calculate(); };
+    const other = (current.levers || []).map(l => l[0]).find(n => n !== name && field(n) && field(n).value !== "" && !field(n).closest(".f").hidden);
+    sOut.replaceChildren(
+      el("div", { textContent: `${f.label} alone can't get ${label} to ${target} between ${lo} and ${hi} ${f.unit}. ` +
+        `The closest is ${fmt3(by + target)} at ${bxr} ${f.unit}.` }),
+      ...[...errors].slice(0, 1).map(e => el("div", { className: "hint2", textContent: `Past that: ${e}.` })),
+      el("div", { className: "hint2", textContent: other ? `Apply the closest value, then find ${current.inputs.find(i => i.name === other).label} for the rest.`
+        : "Apply the closest value, then change a choice such as the material or grade." }), apply);
+    return;
   }
   cross.sort((a, b) => Math.abs(xs[a] - x0) - Math.abs(xs[b] - x0));
   let a = xs[cross[0]], b = xs[cross[0] + 1], ya = ys[cross[0]];
@@ -866,7 +987,7 @@ async function solve() {
   const others = cross.slice(1).map(i => fmt3((xs[i] + xs[i + 1]) / 2));
   const rows = (after.results || []).filter(([l, v]) => Number.isFinite(Number(v))).map(([l, v]) => {
     const before = (last.results.find(r => r[0] === l) || [])[1];
-    return el("tr", {}, el("td", { textContent: l }), el("td", { className: "v", textContent: `${before} → ${v}` }));
+    return el("tr", {}, el("td", { textContent: l }), el("td", { className: "v", textContent: `${pretty(l, before)} → ${pretty(l, v)}` }));
   });
   sOut.replaceChildren(
     el("div", { textContent: `✔ ${f.label} = ${x} ${f.unit} gives ${label} = ${target} (now ${fmt3(x0)})` +

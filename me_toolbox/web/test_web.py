@@ -15,6 +15,15 @@ class TestCalculators(TestCase):
             with self.subTest(calculator=calc_id):
                 self.assertTrue(run(calc_id, {}))
 
+    def test_guide_names_real_fields(self):
+        from me_toolbox.web.calculators import GUIDE
+        for calc_id, guide in GUIDE.items():
+            names = {f['name'] for f in CALCULATORS[calc_id]['inputs']}
+            self.assertLessEqual({lever[0] for lever in guide.get('levers', [])}, names, calc_id)
+            if 'next' in guide:
+                target, carry, _ = guide['next']
+                self.assertLessEqual(set(carry), {f['name'] for f in CALCULATORS[target]['inputs']}, calc_id)
+
     def test_input_is_converted_from_text(self):
         # the page sends numbers and JSON as text
         result = dict(run('transmission', {'power': '5000'}))

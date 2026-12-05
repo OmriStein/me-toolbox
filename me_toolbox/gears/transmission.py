@@ -346,8 +346,9 @@ class Transmission:
                 (2 + invert_mG) * sin(phi) ** 2)
         if self.gear1.teeth_num > minimum_teeth_num:
             print("No Undercut")
-        else:
-            print("Undercut Occurs")
+            return True
+        print("Undercut Occurs")
+        return False
 
     # for internal use
     def _Zw(self):

@@ -301,7 +301,7 @@ def fatigue_analysis(v):
             ['Langer static safety factor', fa.langer_static_yield],
             ['Alternating equivalent stress', fa.calc_alt_eq_stress()],
             ['Mean equivalent stress', fa.calc_mean_eq_stress()],
-            ['Cycles to failure', fa.num_of_cycles(v['z'])]]
+            ['Cycles to failure', fa.num_of_cycles(v['z'])[0]]]
 
 
 @calculator('Fatigue', 'Failure criteria (Haigh diagram)',
@@ -570,6 +570,174 @@ def run(calc_id, raw_values):
     return spec['run'](values)
 
 
+# Guidance the page shows next to the verdict.
+# intro: what the calculator answers. levers: [input, why, results it helps (regex, '' = any)]; the
+# page offers to solve the weakest safety factor with each lever. tips: advice for a failed yes/no
+# check. next: [calculator, {its input: this calculator's input or result label}, button text].
+GUIDE = {
+    'bolt': {
+        'intro': 'Pick a bolt and get the preload and tightening torque to put on the drawing.',
+        'next': ['threaded_fastener', {'diameter': 'diameter', 'grade': 'grade', 'length': 'length'},
+                 'Check this bolt in a joint']},
+    'threaded_fastener': {
+        'intro': 'One bolt clamping a stack of parts under a tensile load: will the joint open, '
+                 'and will the bolt yield?',
+        'levers': [['diameter', 'A bigger bolt has more proof load.', 'proof|load'],
+                   ['preload', 'More preload keeps the parts clamped, but leaves the bolt less reserve.', 'separation'],
+                   ['external_force', 'Find the largest load this joint takes.', '']],
+        'next': ['bolt_pattern', {'diameter': 'diameter', 'grade': 'grade', 'length': 'length', 'layers': 'layers'},
+                 'Use this bolt in a pattern']},
+    'bolt_pattern': {
+        'intro': 'Several bolts holding a bracket: shear and tipping load on the worst bolt.',
+        'levers': [['diameter', 'Bigger bolts carry more.', ''],
+                   ['x_spacing', 'Bolts further apart share a moment with less force each.', ''],
+                   ['y_spacing', 'Bolts further from the tipping edge resist it with less force.', ''],
+                   ['circle_diameter', 'A larger bolt circle resists the moment with less force.', ''],
+                   ['force_z', 'A lower load point means less tipping moment.', '']]},
+    'endurance_limit': {
+        'intro': 'From the test-bar endurance limit to the one for your part: surface, size, load, '
+                 'temperature and reliability.',
+        'next': ['fatigue_analysis', {'Se': 'Modified Se', 'Sut': 'Sut'}, 'Use this Se in a fatigue check']},
+    'fatigue_analysis': {
+        'intro': 'Alternating and mean stresses at a notch, combined into fatigue safety factors.',
+        'levers': [['Kf_bending', 'A larger fillet or smoother notch lowers Kf.', ''],
+                   ['alt_bending', 'Find the alternating stress this part can take.', ''],
+                   ['Se', 'A better finish or material raises Se.', '']],
+        'next': ['failure_criteria', {'Sut': 'Sut', 'Sy': 'Sy', 'Se': 'Se', 'alt': 'Alternating equivalent stress',
+                                      'mean': 'Mean equivalent stress'}, 'See it on the Haigh diagram']},
+    'failure_criteria': {
+        'intro': 'One stress state against the failure lines. Drag the point on the diagram.',
+        'levers': [['alt', 'Find the alternating stress that just meets the target.', ''],
+                   ['Se', 'Find the endurance limit you need.', '']]},
+    'transmission': {
+        'intro': 'A pinion driving a gear: AGMA bending and pitting checks for both. '
+                 'Size the face width and module first, then the hardness.',
+        'levers': [['p_width', 'A wider face spreads the load.', ''],
+                   ['p_modulus', 'Bigger teeth are stronger in bending and roll on larger diameters.', ''],
+                   ['p_hardness', 'Harder gears resist pitting.', 'contact'],
+                   ['p_teeth_num', 'More pinion teeth enlarge the gears at the same module.', 'contact']],
+        'tips': {'No undercut': 'Add pinion teeth (17 or more at 20°, 12 at 25°) or use a 25° pressure angle.'}},
+    'single_gear': {
+        'intro': 'The AGMA factors and strengths of one gear, before you pair it.'},
+    'compression_spring': {
+        'intro': 'Choose wire and coil size for a spring rate and load range, then check fatigue, '
+                 'going solid and buckling.',
+        'levers': [['wire_diameter', 'Thicker wire lowers the stress fastest.', ''],
+                   ['spring_diameter', 'A smaller coil lowers the stress.', ''],
+                   ['Fmin', 'A smaller load swing helps fatigue.', 'fatigue']],
+        'tips': {'Does not buckle': 'Shorten the free length (stiffer spring or thicker wire), fix both ends, '
+                                    'or guide the spring in a bore or over a rod.',
+                 'Design checks pass': 'The notes below say which check failed: '
+                                       'spring index 4-12, 3-15 active coils, deflection range.'}},
+    'extension_spring': {
+        'intro': 'Body and hook stresses of an extension spring: the hooks usually fail first.',
+        'levers': [['wire_diameter', 'Thicker wire lowers body and hook stress.', ''],
+                   ['spring_diameter', 'A smaller coil lowers the stress.', ''],
+                   ['min_force', 'A smaller load swing helps fatigue.', 'fatigue']],
+        'tips': {'Design checks pass': 'The notes below say which check failed.'}},
+    'torsion_spring': {
+        'intro': 'Torsion spring on an arbor: bending stress, fatigue and the clearance left as it winds up.',
+        'levers': [['wire_diameter', 'Thicker wire lowers the bending stress.', ''],
+                   ['spring_diameter', 'A larger coil adds arbor clearance.', 'clearance']],
+        'tips': {'Design checks pass': 'The notes say which check failed. Negative clearance means the coil '
+                                       'closes onto the arbor: use a thinner arbor or a larger coil.'}},
+}
+
+
+# First-guess hints for fields that have none of their own: 'calculator.field' wins over 'field'.
+HINTS = {
+    'length': 'grip plus about one diameter for the nut',
+    'pitch': 'fine pitch only for thin walls or adjustment',
+    'thread_length': 'Shigley table 8-7',
+    'E': 'steel 207 000, aluminium 71 000, titanium 114 000',
+    'collar_friction': 'same as the thread when unlubricated',
+    'nut': '',
+    'external_force': 'the part of the load this bolt carries',
+    'preload': 'leave empty to use 75% of proof load',
+    'rows': '', 'columns': '',
+    'x_spacing': 'at least 3d between bolts for wrench room',
+    'y_spacing': 'at least 3d between bolts for wrench room',
+    'count': '', 'circle_diameter': 'at least 3d between bolts',
+    'Fx': 'shear in the joint plane', 'Fy': 'shear in the joint plane', 'Fz': 'tension along the bolts',
+    'force_x': 'from the pattern centre', 'force_y': 'from the pattern centre',
+    'shear_location': 'thread if the threads reach the shear plane',
+    'Sut': 'steel 400-1200 MPa: datasheet, or about 3.4 x HB',
+    'Sy': 'datasheet; about 0.7 Sut for quenched and tempered steel',
+    'Se': 'about 0.5 Sut times the Marin factors',
+    'unmodified_Se': "steel: 0.5 Sut up to Sut = 1400 MPa",
+    'diameter': 'smallest diameter at the notch',
+    'endurance_limit.diameter': 'diameter at the critical section',
+    'reliability': '90% to 99.9%; each extra 9 costs about 8% of Se',
+    'temp': 'room temperature: 20',
+    'max_normal_stress': 'only for the axial-load check', 'max_bending_stress': 'only for the axial-load check',
+    'surface_finish': 'what the critical surface really is, not the drawing',
+    'stress_type': '', 'rotating': 'stationary bending uses the A95 area',
+    'alt_bending': '(max - min) / 2 at the notch, before Kf',
+    'mean_bending': '(max + min) / 2 at the notch, before Kf',
+    'alt_torsion': '(max - min) / 2', 'mean_torsion': '(max + min) / 2',
+    'Kf_torsion': 'usually a little below Kf bending',
+    'alt': 'equivalent alternating stress', 'mean': 'equivalent mean stress',
+    'criterion': 'Goodman is safe for design; Gerber fits test data',
+    'power': 'motor rating times the service margin',
+    'p_rpm': 'motor speed: 1450 or 2900 at 50 Hz',
+    'driven_machine': 'conveyor, pump: uniform; crusher: heavy',
+    'gear_type': 'helical runs quieter and carries more',
+    'p_modulus': 'start with face width / 10', 's_modulus': 'start with face width / 10',
+    'p_pressure_angle': '20° standard; 25° for strength',
+    'p_material': '', 'p_hardness': 'through hardened 180-400 HB',
+    's_hardness': 'through hardened 180-400 HB',
+    'p_work_hours': '20 000 h for continuous industrial use',
+    's_work_hours': '20 000 h for continuous industrial use',
+    'SF': 'AGMA: 1 to 1.5', 'SH': 'AGMA: 1 to 1.5, applies to stress squared',
+    'transmission.reliability': 'fraction: 0.99, 0.999',
+    'oil_temp': 'below 120 °C needs no correction',
+    'wire_diameter': 'start near D / 8, then round to a stock size',
+    'end_type': 'squared and ground sits flat and square',
+    'material': 'music wire is strongest below 6.5 mm',
+    'max_force': 'load at the working (compressed) length',
+    'Fmin': 'installed preload; 0 if the spring goes slack',
+    'spring_rate': '(Fmax - Fmin) / working stroke',
+    'anchors': 'how the ends are held: guided ends buckle less',
+    'shot_peened': 'raises fatigue strength about 20%',
+    'min_force': 'load at the shortest working length',
+    'initial_tension': 'about 10-25% of Fmax for a stock spring',
+    'leg1': 'from the coil centre to the load point', 'leg2': 'from the coil centre to the load point',
+    'arbor_diameter': 'about 0.9 x the inside coil diameter',
+    'max_moment': 'force x leg length at full wind-up',
+    'min_moment': 'preload moment; 0 if it goes slack',
+    'torsion_spring.spring_rate': 'Mmax / working angle in radians',
+    'torsion_spring.spring_diameter': 'leave clearance over the arbor',
+    # gear fields, with or without the p_/s_ prefix
+    'helix_angle': '15-30°; more angle, more axial thrust',
+    'pressure_angle': '20° standard; 25° for strength',
+    'grade': 'grade 2 needs certified material and inspection',
+    'number_of_cycles': 'leave empty to use hours x rpm x 60',
+    'rpm': 'motor speed: 1450 or 2900 at 50 Hz',
+    'enclosure': 'a gearbox is commercial enclosed',
+    'bearing_span': 'distance between the shaft bearings',
+    'pinion_offset': 'gear centre to mid-span; 0 if centred',
+    'crowned': 'crowning eases misalignment',
+    'nitriding': 'raises contact strength',
+    'case_carb': 'case hardened: 55-64 HRC',
+    'shear_yield_percent': 'leave empty for Shigley table 10-6',
+    'hook_r1': 'leave empty for a standard hook (D/2)',
+    'hook_r2': 'leave empty for 2d; larger is safer',
+    'body_yield': 'Shigley table 10-7', 'hook_normal_yield': 'Shigley table 10-7',
+    'hook_shear_yield': 'Shigley table 10-7',
+    'yield_percent': 'leave empty for table 10-6 / 0.577',
+    'pattern': 'custom: type the bolt positions',
+    'layers': 'steel 207 GPa, aluminium 71, cast iron 100-150',
+    'Kf_normal': 'like Kf bending for the same notch',
+    'z': 'Shigley: -3 for 10^3 cycles',
+    'ductile': 'off for cast iron and other brittle metals',
+}
+
+
 def spec_list():
     """The calculators as plain JSON for the page (no functions)."""
-    return [{k: c[k] for k in ('id', 'domain', 'title', 'inputs')} for c in CALCULATORS.values()]
+    def hinted(cid, f):
+        name = f['name']
+        return {**f, 'hint': f.get('hint') or HINTS.get(f'{cid}.{name}') or HINTS.get(name)
+                or HINTS.get(name[2:] if name[:2] in ('p_', 's_') else '', '')}
+    return [{**{k: c[k] for k in ('id', 'domain', 'title')}, 'inputs': [hinted(c['id'], f) for f in c['inputs']],
+             **GUIDE.get(c['id'], {})} for c in CALCULATORS.values()]
