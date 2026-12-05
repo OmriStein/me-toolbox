@@ -5,125 +5,186 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>me_toolbox</title>
 <style>
-  /* Everything is inline: the app runs with no internet connection. */
-  :root { --bg:#1e2227; --panel:#262b32; --panel2:#2d333b; --ink:#e6e9ee; --muted:#8a94a3;
-          --acc:#f59e0b; --line:#3a414b; --bad:#f87171; --ok:#4ade80; }
-  * { box-sizing: border-box; }
-  body { margin:0; height:100vh; display:grid; grid-template-rows:38px 1fr;
-         font:13px/1.4 "Segoe UI", system-ui, Arial, sans-serif; background:var(--bg); color:var(--ink); }
-  header { background:#15181c; display:flex; align-items:center; gap:16px; padding:0 14px;
-           border-bottom:1px solid var(--line); }
-  header b { color:#fff; }
-  header span { color:var(--muted); }
-  main { display:grid; grid-template-columns: 240px 1fr 420px; min-height:0; }
-  nav { background:var(--panel); border-right:1px solid var(--line); overflow:auto; padding:10px; }
-  nav h4 { margin:12px 6px 6px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
-  nav button { display:block; width:100%; text-align:left; background:none; border:0; color:var(--ink);
-               padding:6px 10px 6px 18px; border-radius:3px; cursor:pointer; font:inherit; }
-  nav button:hover { background:var(--panel2); }
-  nav button.on { background:#3b3420; color:#fff; }
-  section { overflow:auto; padding:16px 22px; }
-  section h2 { margin:0 0 14px; font-size:17px; }
-  form { display:grid; grid-template-columns: minmax(180px, 260px) 1fr; gap:8px 14px; align-items:center; max-width:640px; }
-  form label { color:var(--ink); }
-  form label small { color:var(--muted); display:block; font-size:11px; }
-  input, select, textarea { background:#171a1e; border:1px solid var(--line); color:var(--ink);
-                            padding:5px 7px; border-radius:3px; font:inherit; width:100%; }
-  input[type=checkbox] { width:auto; justify-self:start; }
-  textarea { font-family: Consolas, monospace; font-size:12px; min-height:60px; resize:vertical; }
-  .unit { color:var(--muted); margin-left:6px; font-size:12px; }
+  /* Everything is inline and uses system fonts: the app runs with no internet connection. */
+  :root {
+    --paper:#eef1f0; --sheet:#ffffff; --ink:#18222d; --graphite:#5e6975; --rule:#d3d9de; --rule2:#e7ebee;
+    --blue:#1d44b8; --wash:#e8eefb; --ok:#18794e; --warn:#b86e00; --bad:#c42b1c;
+    --font:"Bahnschrift", "DIN Alternate", "D-DIN", "Barlow", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  }
+  * { box-sizing:border-box; }
   [hidden] { display:none !important; }
-  .row { display:flex; align-items:center; gap:6px; }
-  aside { background:var(--panel); border-left:1px solid var(--line); overflow:auto; padding:16px; }
-  aside h4 { margin:0 0 10px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  body { margin:0; height:100vh; display:grid; grid-template-rows:auto 1fr; background:var(--paper); color:var(--ink);
+         font:14px/1.45 var(--font); font-variant-numeric:tabular-nums; }
+  :focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+  button { font:inherit; color:inherit; }
+
+  header { display:flex; align-items:baseline; gap:18px; padding:10px 20px; background:var(--ink); color:#fff; }
+  header b { font-size:17px; font-weight:600; letter-spacing:.01em; }
+  header span { color:#aab4bf; }
+  main { display:grid; grid-template-columns:210px minmax(380px, 1fr) minmax(400px, 460px); min-height:0; }
+
+  /* calculator list */
+  nav { overflow:auto; padding:14px 10px; border-right:1px solid var(--rule); }
+  nav h4 { margin:16px 10px 4px; font-size:13px; font-weight:600; color:var(--graphite); }
+  nav h4:first-child { margin-top:0; }
+  nav button { display:block; width:100%; text-align:left; background:none; border:0; border-left:3px solid transparent;
+               padding:5px 10px; cursor:pointer; }
+  nav button:hover { background:var(--rule2); }
+  nav button.on { border-left-color:var(--blue); background:var(--sheet); color:var(--blue); font-weight:600; }
+
+  /* worksheet: one numbered step per group, in the order the textbook works the problem */
+  section { overflow:auto; padding:22px 28px 60px; }
+  section h2 { margin:0 0 2px; font-size:24px; font-weight:600; letter-spacing:-.01em; }
+  .lede { margin:0 0 20px; color:var(--graphite); max-width:60ch; }
+  form { max-width:620px; }
+  fieldset { border:0; border-top:1px solid var(--rule); margin:0; padding:12px 0 16px; display:grid;
+             grid-template-columns:30px 1fr; column-gap:10px; }
+  legend { display:contents; }
+  .step { grid-row:1 / 99; width:22px; height:22px; border:1.5px solid var(--blue); color:var(--blue);
+          display:grid; place-items:center; font-size:12px; font-weight:600; margin-top:2px; }
+  .gname { font-weight:600; font-size:15px; margin-bottom:6px; }
+  .f { display:grid; grid-template-columns:minmax(150px, 1fr) 190px; gap:2px 12px; align-items:center; padding:3px 0; }
+  .f > label { cursor:default; }
+  .f.num > label { cursor:ew-resize; user-select:none; }
+  .f.num > label:hover { color:var(--blue); }
+  .f.changed > label::after { content:""; display:inline-block; width:6px; height:6px; margin-left:6px;
+                              border-radius:50%; background:var(--blue); vertical-align:middle; }
+  .f .hint { grid-column:1 / -1; color:var(--graphite); font-size:12.5px; display:none; }
+  .f:focus-within .hint { display:block; }
+  .box { display:flex; align-items:center; border:1px solid var(--rule); background:var(--sheet); }
+  .box:focus-within { border-color:var(--blue); box-shadow:0 0 0 1px var(--blue); }
+  .box input, .box select { border:0; outline:0; background:none; padding:5px 7px; width:100%; min-width:0; font:inherit; color:inherit; }
+  .box input::placeholder { color:#8d97a2; font-style:italic; }
+  .box .u { padding:0 7px 0 2px; color:var(--graphite); font-size:12.5px; white-space:nowrap; }
+  .f.bool { grid-template-columns:auto 1fr; justify-content:start; }
+  .f.bool input { width:16px; height:16px; margin:0; accent-color:var(--blue); }
+  input.linked { background:var(--wash); }
+  details.more { margin-top:4px; }
+  details.more > summary { cursor:pointer; color:var(--graphite); font-size:13px; padding:3px 0; list-style:none; }
+  details.more > summary::before { content:"+ "; color:var(--blue); }
+  details.more[open] > summary::before { content:"− "; }
+  details.more > div { border-left:2px solid var(--rule2); padding-left:10px; margin:2px 0 4px; }
+  /* list inputs (clamped layers, bolt positions) */
+  .f.tab { grid-template-columns:1fr; }
+  .rows { border:1px solid var(--rule); background:var(--sheet); width:100%; border-collapse:collapse; }
+  .rows th { font-weight:400; color:var(--graphite); font-size:12.5px; text-align:left; padding:4px 7px; border-bottom:1px solid var(--rule2); }
+  .rows td { padding:0; border-bottom:1px solid var(--rule2); }
+  .rows td input { border:0; background:none; font:inherit; padding:5px 7px; width:100%; }
+  .rows td:last-child { width:28px; text-align:center; }
+  .rows tr:last-child td { border-bottom:0; }
+  button.x { background:none; border:0; color:var(--graphite); cursor:pointer; padding:0 6px; }
+  button.x:hover { color:var(--bad); }
+  button.add { background:none; border:0; color:var(--blue); cursor:pointer; padding:4px 0; justify-self:start; }
+
+  /* right column: verdict, sketch, iterate, every number */
+  aside { overflow:auto; background:var(--sheet); border-left:1px solid var(--rule); padding:18px 20px 40px; }
+  aside h3 { font-size:15px; font-weight:600; margin:22px 0 8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .verdict { border-bottom:1px solid var(--rule); padding-bottom:14px; }
+  .verdict .big { display:flex; align-items:baseline; gap:12px; }
+  .verdict .big strong { font-size:44px; line-height:1; font-weight:600; letter-spacing:-.02em; }
+  .verdict .big span { color:var(--graphite); }
+  .verdict .state { font-size:15px; font-weight:600; margin:4px 0 12px; }
+  .s-good { color:var(--ok); } .s-warn { color:var(--warn); } .s-poor { color:var(--bad); }
+  /* the margin rail: every safety factor on one 0-3 scale, the line at 1 is failure */
+  .rail { display:grid; grid-template-columns:minmax(0, 1fr) 150px 44px; gap:3px 10px; align-items:center; font-size:13px; }
+  .rail .lab { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rail .lab.gov { font-weight:600; }
+  .rail .bar { position:relative; height:8px; background:var(--rule2); }
+  .rail .bar i { position:absolute; left:0; top:0; bottom:0; }
+  .rail .bar b { position:absolute; left:33.33%; top:-4px; bottom:-4px; width:2px; background:var(--ink); }
+  .rail .val { text-align:right; font-weight:600; }
+  .good { background:var(--ok); } .warn { background:var(--warn); } .poor { background:var(--bad); }
+  .checks { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .chip { font-size:12.5px; padding:1px 8px; border:1px solid currentColor; }
+  .error { color:var(--bad); border-left:3px solid var(--bad); background:#fbeceb; padding:8px 10px; margin:8px 0; }
+  .wait { color:var(--graphite); }
+  #notes { margin-top:12px; color:var(--graphite); font-size:12.5px; white-space:pre-wrap; }
   table { width:100%; border-collapse:collapse; }
-  td { padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
-  td.v { text-align:right; font-weight:600; font-variant-numeric: tabular-nums; color:#fff; word-break:break-word; }
-  .error { color:var(--bad); background:#3a1f1f; padding:8px 10px; border-radius:4px; margin-bottom:10px; }
-  .notes { margin-top:14px; color:var(--muted); font-size:12px; white-space:pre-wrap; }
-  .hint { color:var(--muted); }
-  /* diagrams (inline SVG) */
-  #diagram svg { width:100%; height:auto; display:block; margin-bottom:14px; background:#1b1f24;
-                 border:1px solid var(--line); border-radius:4px; }
-  svg .t { fill:var(--muted); font-size:11px; }
-  svg .t.acc { fill:var(--acc); } svg .t.ink { fill:var(--ink); } svg .t.bad { fill:var(--bad); }
-  svg .line { stroke:var(--muted); stroke-width:1; fill:none; } svg .line.ink { stroke:var(--ink); stroke-width:2; }
-  svg .dash { stroke:var(--muted); stroke-width:1; stroke-dasharray:4 3; fill:none; } svg .dash.acc { stroke:var(--acc); }
-  svg .spring { stroke:var(--ink); stroke-width:2; fill:none; } svg .spring.acc { stroke:var(--acc); }
-  svg .spring.muted { stroke:var(--muted); } svg .spring.bad { stroke:var(--bad); }
-  svg .plate { stroke:var(--ink); stroke-width:3; } svg .ground { stroke:var(--muted); stroke-width:2; }
-  svg .metal { fill:#4b5563; stroke:#9ca3af; } svg .metal2 { fill:#64748b; stroke:#9ca3af; }
-  svg .gear { fill:#3a414b; stroke:var(--ink); stroke-width:1; }
-  svg .accfill { fill:var(--acc); } svg .okfill { fill:var(--ok); } svg .badfill { fill:var(--bad); }
-  /* safety-factor gauge: 0..3, the tick is 1.0 (failure) */
-  .gauge { position:relative; height:6px; background:var(--line); border-radius:3px; margin-top:5px; }
-  .gauge i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; }
-  .gauge b { position:absolute; left:33.33%; top:-3px; bottom:-3px; width:2px; background:var(--ink); }
-  .good { background:var(--ok); } .warn { background:var(--acc); } .poor { background:var(--bad); }
-  .badge { padding:1px 9px; border-radius:10px; color:#111; }
-  /* draggable diagram handles */
-  svg .handle { cursor:grab; touch-action:none; outline:none; }
-  svg .handle .knob { fill:var(--acc); fill-opacity:.25; stroke:var(--acc); stroke-width:2; stroke-dasharray:3 2; }
-  svg .handle:hover .knob, svg .handle:focus .knob { fill-opacity:.6; stroke:#fff; }
-  body.dragging, body.dragging svg .handle { cursor:grabbing; user-select:none; }
-  input.linked { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc); }
-  #dragtip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--acc); color:#fff;
-             padding:3px 7px; border-radius:3px; font-size:12px; z-index:9; }
-  /* compare and solve tools */
-  .tools { max-width:900px; margin-top:26px; }
-  .tools h3 { font-size:14px; margin:22px 0 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  button.b { background:var(--panel2); border:1px solid var(--line); color:var(--ink); border-radius:3px;
-             padding:4px 10px; font:inherit; cursor:pointer; }
-  button.b:hover { border-color:var(--acc); } button.b.main { background:var(--acc); color:#111; border-color:var(--acc); }
-  button.x { background:none; border:0; color:var(--muted); cursor:pointer; font:inherit; padding:0 3px; }
-  .cmp { overflow-x:auto; } .cmp table { font-size:12px; } .cmp th { text-align:right; padding:4px; white-space:nowrap; }
-  .cmp td { text-align:right; white-space:nowrap; } .cmp td:first-child, .cmp th:first-child { text-align:left; white-space:normal; }
-  .cmp tr.inp td { color:var(--acc); } .cmp small { color:var(--muted); margin-left:4px; }
-  .cmp small.up { color:var(--ok); } .cmp small.dn { color:var(--bad); }
+  #all td { padding:4px 2px; border-bottom:1px solid var(--rule2); vertical-align:top; }
+  td.v { text-align:right; font-weight:600; word-break:break-word; }
+  details.all > summary { cursor:pointer; font-size:15px; font-weight:600; margin:22px 0 8px; }
+
+  /* iterate: pin, compare, solve */
+  button.b { background:var(--sheet); border:1px solid var(--rule); padding:4px 10px; cursor:pointer; }
+  button.b:hover { border-color:var(--blue); color:var(--blue); }
+  button.b.main { background:var(--blue); border-color:var(--blue); color:#fff; }
+  button.b.main:hover { background:#16379a; color:#fff; }
   .solve { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-  .solve select { width:auto; max-width:240px; } .solve input { width:90px; }
-  #s-out { margin-top:10px; } #s-out td { font-size:12px; }
-  /* phones: stack the panels, calculators in a scrolling row, results above the form */
-  @media (max-width: 900px) {
+  .solve select, .solve input { font:inherit; border:1px solid var(--rule); background:var(--sheet); padding:3px 5px; color:inherit; }
+  .solve select { max-width:190px; } .solve input { width:88px; }
+  #s-out { margin-top:8px; } #s-out td { font-size:12.5px; padding:2px; }
+  .cmp { overflow-x:auto; } .cmp table { font-size:12.5px; }
+  .cmp th { text-align:right; padding:3px 5px; white-space:nowrap; font-weight:600; border-bottom:1px solid var(--rule); }
+  .cmp td { text-align:right; padding:3px 5px; white-space:nowrap; border-bottom:1px solid var(--rule2); }
+  .cmp td:first-child, .cmp th:first-child { text-align:left; white-space:normal; min-width:140px; }
+  .cmp tr.inp td { color:var(--blue); }
+  .cmp small { color:var(--graphite); margin-left:4px; } .cmp small.up { color:var(--ok); } .cmp small.dn { color:var(--bad); }
+  .hint2 { color:var(--graphite); font-size:13px; }
+
+  /* sketches (inline SVG) */
+  #diagram svg { width:100%; height:auto; display:block; margin:14px 0 0; background:#f7f9fa; border:1px solid var(--rule2); }
+  svg text { font-family:var(--font); }
+  svg .t { fill:var(--graphite); font-size:11px; }
+  svg .t.acc { fill:var(--blue); } svg .t.ink { fill:var(--ink); } svg .t.bad { fill:var(--bad); }
+  svg .line { stroke:var(--graphite); stroke-width:1; fill:none; } svg .line.ink { stroke:var(--ink); stroke-width:2; }
+  svg .dash { stroke:var(--graphite); stroke-width:1; stroke-dasharray:4 3; fill:none; } svg .dash.acc { stroke:var(--blue); }
+  svg .spring { stroke:var(--ink); stroke-width:2; fill:none; } svg .spring.acc { stroke:var(--blue); }
+  svg .spring.muted { stroke:#a7b0b9; } svg .spring.bad { stroke:var(--bad); }
+  svg .plate { stroke:var(--ink); stroke-width:3; } svg .ground { stroke:var(--graphite); stroke-width:2; }
+  svg .metal { fill:#c7cfd6; stroke:#5e6975; } svg .metal2 { fill:#dde3e8; stroke:#5e6975; }
+  svg .gear { fill:#dde3e8; stroke:var(--ink); stroke-width:1; }
+  svg .accfill { fill:var(--blue); } svg .okfill { fill:var(--ok); } svg .badfill { fill:var(--bad); }
+  svg .pt { fill:var(--ink); } svg .ring { stroke:var(--blue); stroke-width:2; }
+  svg .handle { cursor:grab; touch-action:none; outline:none; }
+  svg .handle .knob { fill:var(--blue); fill-opacity:.15; stroke:var(--blue); stroke-width:2; stroke-dasharray:3 2; }
+  svg .handle:hover .knob, svg .handle:focus .knob { fill-opacity:.45; }
+  body.dragging, body.dragging svg .handle { cursor:grabbing; user-select:none; }
+  body.scrubbing { cursor:ew-resize; user-select:none; }
+  #dragtip { position:fixed; pointer-events:none; background:var(--ink); color:#fff; padding:3px 8px; font-size:12.5px; z-index:9; }
+
+  @media (prefers-reduced-motion:no-preference) { .rail .bar i { transition:width .15s ease-out; } }
+  /* narrow screens: calculators in a scrolling row, verdict above the worksheet */
+  @media (max-width: 1000px) {
     body { height:auto; display:block; }
-    header span:last-child { display:none; }
     main { display:flex; flex-direction:column; }
-    nav { display:flex; overflow-x:auto; gap:4px; border-right:0; border-bottom:1px solid var(--line); }
+    nav { display:flex; overflow-x:auto; gap:2px; border-right:0; border-bottom:1px solid var(--rule); padding:6px; }
     nav h4 { display:none; }
-    nav button { width:auto; flex:none; white-space:nowrap; padding:6px 10px; }
-    aside { order:1; border-left:0; border-bottom:1px solid var(--line); }
-    section { order:2; }
-    form { grid-template-columns:1fr; gap:4px; }
-    form label { margin-top:8px; }
+    nav button { width:auto; flex:none; white-space:nowrap; border-left:0; border-bottom:3px solid transparent; }
+    nav button.on { border-bottom-color:var(--blue); }
+    aside { order:1; border-left:0; border-bottom:1px solid var(--rule); }
+    section { order:2; padding:18px 16px 40px; }
+    .f { grid-template-columns:1fr 160px; }
   }
 </style>
 </head>
 <body>
-<header>
-  <b>me_toolbox</b><span id="study">Calculator</span><span>Offline · AGMA / Shigley</span>
-</header>
+<header><b>me_toolbox</b><span id="study">Machine design calculators, Shigley and AGMA</span></header>
 <main>
-  <nav id="tree"></nav>
+  <nav id="tree" aria-label="Calculators"></nav>
   <section>
     <h2 id="title">Loading…</h2>
+    <p class="lede">Fill the steps in order. Empty <i>auto</i> fields come from the standard tables.
+      Drag a field's name sideways to sweep its value and watch the verdict move.</p>
     <form id="form" autocomplete="off"></form>
-    <div class="tools">
-      <h3>Compare designs <button class="b main" id="pin">📌 Pin this design</button>
-        <button class="b" id="csv" hidden>Export CSV</button></h3>
-      <div class="cmp" id="pins"><span class="hint">Pin a design, change the inputs, and compare.</span></div>
-      <h3>Solve for a target</h3>
-      <div class="solve">Make <select id="s-result"></select> = <input id="s-target" type="number" step="any" value="1.5">
-        by changing <select id="s-input"></select> between <input id="s-lo" type="number" step="any">
-        and <input id="s-hi" type="number" step="any"> <button class="b main" id="s-go">Solve</button></div>
-      <div id="s-out"></div>
-    </div>
   </section>
   <aside>
-    <div id="diagram"></div>
-    <h4>Results</h4>
+    <div class="verdict" id="verdict"><p class="wait">Pick a calculator.</p></div>
     <div id="error"></div>
-    <table><tbody id="results"><tr><td class="hint">Pick a calculator on the left.</td></tr></tbody></table>
-    <div class="notes" id="notes"></div>
+    <div id="diagram"></div>
+    <h3>Iterate <button class="b main" id="pin" type="button">Pin this design</button>
+      <button class="b" id="csv" type="button" hidden>Export CSV</button></h3>
+    <div class="cmp" id="pins"><span class="hint2">Pin a design, change a guess, and the two are compared here.</span></div>
+    <h3>Solve for a target</h3>
+    <div class="solve">Make <select id="s-result" aria-label="Result"></select> =
+      <input id="s-target" type="number" step="any" value="1.5" aria-label="Target value">
+      by changing <select id="s-input" aria-label="Input"></select> from
+      <input id="s-lo" type="number" step="any" aria-label="Low end"> to
+      <input id="s-hi" type="number" step="any" aria-label="High end">
+      <button class="b main" id="s-go" type="button">Solve</button></div>
+    <div id="s-out"></div>
+    <details class="all" id="alldetails"><summary>All results</summary>
+      <table id="all"><tbody id="results"></tbody></table></details>
+    <div id="notes"></div>
   </aside>
 </main>
 <div id="dragtip" hidden></div>
@@ -139,64 +200,123 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 
-function fieldInput(f) {
-  if (f.type === "choice") {
-    const sel = el("select", { name: f.name });
-    f.options.forEach(o => sel.append(el("option", { value: o, textContent: o, selected: o === f.default })));
-    return sel;
-  }
-  if (f.type === "bool") {
-    return el("input", { type: "checkbox", name: f.name, checked: !!f.default });
-  }
-  if (f.type === "json") {
-    return el("textarea", { name: f.name, value: JSON.stringify(f.default), spellcheck: false });
-  }
-  return el("input", { type: "number", name: f.name, value: f.default, step: "any" });
+// ---- Worksheet: one numbered step per input group; textbook defaults folded under "more" ----
+function numberBox(f, value) {
+  const input = el("input", { type: "number", name: f.name, value, step: "any", id: "in-" + f.name,
+                              placeholder: f.auto || "" });
+  return [input, el("div", { className: "box" }, input, f.unit ? el("span", { className: "u", textContent: f.unit }) : "")];
 }
+
+// A list input (layers, bolt positions): an editable table kept in a hidden field as JSON
+function tableField(f, value) {
+  const hidden = el("input", { type: "hidden", name: f.name, value: typeof value === "string" ? value : JSON.stringify(value) });
+  const box = el("div");
+  const draw = () => {
+    const rows = parseJSON(hidden.value) || [];
+    const sync = () => { hidden.value = JSON.stringify(rows); hidden.dispatchEvent(new Event("input", { bubbles: true })); };
+    const head = el("tr", {}, ...f.columns.map(([h, u]) => el("th", { textContent: u ? `${h} [${u}]` : h })), el("th"));
+    const body = rows.map((row, i) => el("tr", {}, ...f.columns.map((c, j) => {
+      const inp = el("input", { type: "number", step: "any", value: row[j], ariaLabel: `${c[0]} row ${i + 1}` });
+      inp.addEventListener("input", () => { row[j] = Number(inp.value); sync(); });
+      return el("td", {}, inp);
+    }), el("td", {}, rows.length > 1 ? Object.assign(el("button", { className: "x", type: "button", textContent: "×", title: "remove row" }),
+      { onclick: () => { rows.splice(i, 1); sync(); draw(); } }) : "")));
+    const add = el("button", { className: "add", type: "button", textContent: "+ Add row" });
+    add.onclick = () => { rows.push([...(rows[rows.length - 1] || f.columns.map(() => 0))]); sync(); draw(); };
+    box.replaceChildren(el("table", { className: "rows" }, el("thead", {}, head), el("tbody", {}, ...body)), add);
+  };
+  draw();
+  return [hidden, el("div", {}, hidden, box)];
+}
+
+function fieldRow(f, value) {
+  const id = "in-" + f.name;
+  if (f.type === "bool") {
+    const input = el("input", { type: "checkbox", name: f.name, checked: !!value, id });
+    return el("div", { className: "f bool" }, input, el("label", { htmlFor: id, textContent: f.label }), hintNode(f));
+  }
+  let input, box;
+  if (f.type === "choice") {
+    input = el("select", { name: f.name, id });
+    f.options.forEach(o => input.append(el("option", { value: o, textContent: o, selected: o === value })));
+    box = el("div", { className: "box" }, input);
+  } else if (f.type === "json") {
+    [input, box] = tableField(f, value);
+    return el("div", { className: "f tab" }, el("label", { textContent: f.label }), box, hintNode(f));
+  } else {
+    [input, box] = numberBox(f, value);
+  }
+  const label = el("label", { htmlFor: id, textContent: f.label });
+  if (f.type === "number") label.title = "Drag sideways to sweep the value (Shift = fine)";
+  return el("div", { className: `f ${f.type === "number" ? "num" : ""}` }, label, box, hintNode(f));
+}
+const hintNode = f => f.hint ? el("div", { className: "hint", textContent: f.hint }) : "";
+
+const isDefault = (f, value) => f.type === "json" ? JSON.stringify(parseJSON(value)) === JSON.stringify(f.default)
+  : String(value) === String(f.default);
 
 function readForm() {
   const values = {};
   for (const f of current.inputs) {
-    const node = document.querySelector(`[name="${f.name}"]`);
+    const node = field(f.name);
     values[f.name] = f.type === "bool" ? node.checked : node.value;
   }
   return values;
 }
 
-function buildForm() {
+// values: what to show (defaults when a calculator opens, or a pinned design)
+function buildForm(values = {}) {
   const form = document.getElementById("form");
   form.replaceChildren();
-  const shown = [];  // inputs that only apply to one choice, e.g. grid vs bolt circle
+  const groups = [];
   for (const f of current.inputs) {
-    const label = el("label", {}, f.label, f.unit ? el("small", { textContent: f.unit }) : "");
-    const input = fieldInput(f);
-    input.addEventListener("input", schedule);
-    input.addEventListener("change", schedule);
-    const wrap = f.type === "bool" || f.type === "json" ? el("div", { className: "row" }, input) : input;
-    if (f.when) shown.push([f.when, label, wrap]);
-    form.append(label, wrap);
+    let g = groups.find(x => x.name === f.group);
+    if (!g) groups.push(g = { name: f.group, basic: [], adv: [] });
+    const row = fieldRow(f, f.name in values ? values[f.name] : f.default);
+    row.dataset.name = f.name;
+    (f.adv ? g.adv : g.basic).push([f, row]);
   }
-  const toggle = () => shown.forEach(([[name, value], ...nodes]) =>
-    nodes.forEach(n => n.hidden = form.querySelector(`[name="${name}"]`).value !== value));
-  form.addEventListener("change", toggle);
-  toggle();
+  groups.forEach((g, i) => {
+    const set = el("fieldset", {}, el("legend", {}, el("span", { className: "step", textContent: i + 1 }),
+      el("div", { className: "gname", textContent: g.name })), ...g.basic.map(([, row]) => row));
+    if (g.adv.length) {
+      const more = el("details", { className: "more" }, el("summary"), el("div", {}, ...g.adv.map(([, row]) => row)));
+      set.append(more);
+    }
+    form.append(set);
+  });
+  form.oninput = form.onchange = () => { refreshForm(); schedule(); };
+  refreshForm();
+}
+
+// Show/hide 'when' fields, mark values changed from the textbook default, label the folds
+function refreshForm() {
+  const form = document.getElementById("form");
+  for (const f of current.inputs) {
+    const row = form.querySelector(`.f[data-name="${f.name}"]`), node = field(f.name);
+    if (f.when) row.hidden = field(f.when[0]).value !== f.when[1];
+    row.classList.toggle("changed", !isDefault(f, f.type === "bool" ? node.checked : node.value));
+  }
+  form.querySelectorAll("details.more").forEach(d => {
+    const rows = [...d.querySelectorAll(".f")].filter(r => !r.hidden), changed = rows.filter(r => r.classList.contains("changed")).length;
+    d.hidden = !rows.length;
+    d.querySelector("summary").textContent = `${rows.length} textbook default${rows.length > 1 ? "s" : ""}` +
+      (changed ? `, ${changed} changed` : "");
+  });
 }
 
 function schedule() {
   clearTimeout(timer);
-  timer = setTimeout(calculate, 300);
+  timer = setTimeout(calculate, 250);
 }
 
 async function calculate() {
   if (!current) return;
   const errBox = document.getElementById("error");
-  let values;
-  try {
-    values = readForm();
-  } catch (e) { return; }
+  const values = readForm();
+  if (starting) document.getElementById("verdict").replaceChildren(el("p", { className: "wait",
+    textContent: "Starting Python in your browser. The first visit takes a few seconds, later visits are faster." }));
   let data;
-  if (starting) document.getElementById("results").replaceChildren(el("tr", {}, el("td", { className: "hint",
-    textContent: "Starting Python in your browser… the first visit takes a few seconds, later visits are faster." })));
   try {
     data = await runCalc(current.id, values);
   } catch (e) {  // e.g. Python failed to run in the browser: show it instead of going silent
@@ -204,18 +324,16 @@ async function calculate() {
   }
   const tbody = document.getElementById("results");
   const notes = document.getElementById("notes");
-  tbody.replaceChildren();
-  notes.textContent = "";
   const diagram = document.getElementById("diagram");
   if (!data.ok) {
-    errBox.replaceChildren(el("div", { className: "error", textContent: data.error }));
-    diagram.replaceChildren();
-    return;
+    errBox.replaceChildren(el("div", { className: "error", textContent: data.error.replace(/^\w+Error: /, "") }));
+    document.getElementById("verdict").classList.add("stale");
+    return;  // keep the last good verdict on screen while a guess is out of range
   }
   errBox.replaceChildren();
-  for (const [label, value] of data.results) {
-    tbody.append(el("tr", {}, el("td", { textContent: label }), resultCell(label, value)));
-  }
+  tbody.replaceChildren(...data.results.map(([label, value]) =>
+    el("tr", {}, el("td", { textContent: label }), el("td", { className: "v", textContent: value }))));
+  renderVerdict(data.results);
   diagram.innerHTML = drawDiagram(values, data.results);
   if (focusHandle) { const h = diagram.querySelector(`[data-drag="${focusHandle}"]`); if (h) h.focus(); }
   notes.textContent = data.notes.join("\n");
@@ -227,28 +345,72 @@ function select(spec, button) {
   current = spec;
   document.querySelectorAll("#tree button").forEach(b => b.classList.toggle("on", b === button));
   document.getElementById("title").textContent = spec.title;
-  document.getElementById("study").textContent = `${spec.domain} › ${spec.title}`;
+  document.getElementById("study").textContent = spec.domain;
   last = null;  // pins and solver must not mix calculators
   document.getElementById("s-out").replaceChildren();
+  document.getElementById("diagram").replaceChildren();
   buildForm();
   calculate();
 }
 
-// ---- Result cells: safety factors get a gauge, yes/no results a pass/fail badge ----
-const SAFETY = /safety factor|\bnf\b|\bnl\b/i;
-function resultCell(label, value) {
-  const td = el("td", { className: "v", textContent: value });
-  const n = Number(value);
-  if (SAFETY.test(label) && value !== "" && Number.isFinite(n)) {
-    const bar = el("i", { className: n < 1 ? "poor" : n < 1.5 ? "warn" : "good" });
-    bar.style.width = `${Math.max(0, Math.min(n / 3, 1)) * 100}%`;
-    td.append(el("div", { className: "gauge", title: "tick = 1.0 (failure); green from 1.5" }, bar, el("b")));
-  } else if (value === "yes" || value === "no") {
-    const good = (value === "yes") !== /buckles/i.test(label);
-    td.replaceChildren(el("span", { className: `badge ${good ? "good" : "poor"}`, textContent: value }));
+// ---- Verdict: the weakest safety factor, all of them on one rail, and the pass/fail checks ----
+const SAFETY = /safety|\bnf\b|\bnl\b/i;
+const grade = n => n < 1 ? "poor" : n < 1.5 ? "warn" : "good";
+function renderVerdict(results) {
+  const box = document.getElementById("verdict");
+  box.classList.remove("stale");
+  const sfs = results.filter(([l, v]) => SAFETY.test(l) && v !== "" && Number.isFinite(Number(v))).map(([l, v]) => [l, Number(v)]);
+  const checks = results.filter(([, v]) => v === "yes" || v === "no");
+  const kids = [];
+  if (sfs.length) {
+    const [gl, gn] = sfs.reduce((a, b) => b[1] < a[1] ? b : a);
+    const g = grade(gn);
+    kids.push(el("div", { className: "big" }, el("strong", { className: `s-${g}`, textContent: fmt3(gn) }),
+                 el("span", { textContent: sfs.length > 1 ? `lowest: ${gl}` : gl })),
+              el("div", { className: `state s-${g}`, textContent:
+                 g === "poor" ? "Fails: below 1" : g === "warn" ? "Holds, with a thin margin" : "Holds with margin" }));
+    const rail = el("div", { className: "rail", title: "The black line is 1.0 (failure); green from 1.5; the bar ends at 3" });
+    for (const [l, n] of sfs) {
+      const bar = el("i", { className: grade(n) });
+      bar.style.width = `${Math.max(0, Math.min(n / 3, 1)) * 100}%`;
+      rail.append(el("span", { className: `lab${l === gl ? " gov" : ""}`, textContent: l, title: l }),
+                  el("span", { className: "bar" }, bar, el("b")), el("span", { className: "val", textContent: fmt3(n) }));
+    }
+    kids.push(rail);
+  } else {  // calculators without a safety factor: lead with their first result
+    const [l, v] = results[0];
+    kids.push(el("div", { className: "big" }, el("strong", { textContent: v }), el("span", { textContent: l })));
   }
-  return td;
+  if (checks.length) kids.push(el("div", { className: "checks" }, ...checks.map(([l, v]) =>
+    el("span", { className: `chip s-${v === "yes" ? "good" : "poor"}`, textContent: `${v === "yes" ? "✓" : "✗"} ${l}` }))));
+  box.replaceChildren(...kids);
 }
+
+// ---- Scrub: drag a number field's label sideways; the change is proportional to the value ----
+let scrub = null;
+document.getElementById("form").addEventListener("pointerdown", e => {
+  const label = e.target.closest(".f.num > label");
+  if (!label || e.button) return;
+  const input = field(label.closest(".f").dataset.name), start = Number(input.value || input.placeholder);
+  scrub = { input, x: e.clientX, start: Number.isFinite(start) ? start : 0, moved: false };
+});
+window.addEventListener("pointermove", e => {
+  if (!scrub) return;
+  const dx = e.clientX - scrub.x;
+  if (!scrub.moved && Math.abs(dx) < 3) return;
+  if (!scrub.moved) { scrub.moved = true; document.body.classList.add("scrubbing"); scrub.input.classList.add("linked"); }
+  const k = e.shiftKey ? 0.0008 : 0.006, s = scrub.start;
+  const v = s ? s * Math.exp(dx * k) : dx * k * 10;
+  scrub.input.value = +v.toPrecision(e.shiftKey ? 4 : 3);
+  refreshForm();
+  liveCalc();
+});
+window.addEventListener("pointerup", () => {
+  if (!scrub) return;
+  if (scrub.moved) { scrub.input.classList.remove("linked"); document.body.classList.remove("scrubbing"); }
+  else scrub.input.focus();
+  scrub = null;
+});
 
 // ---- Diagrams: SVG sketches drawn from the form values (v) and results (r) ----
 // Only numbers reach the SVG markup (Number()/toPrecision), never raw input text.
@@ -296,10 +458,10 @@ function haigh(Sut, Sy, Se, mean, alt, highlight, draggable) {
   const X = x => 45 + x / xmax * 335, Y = y => 215 - y / ymax * 195;
   const curve = (x1, f) => Array.from({ length: 41 }, (_, i) => [x1 * i / 40, f(x1 * i / 40)]);
   const lines = [
-    ["modified goodman", "Mod. Goodman", "#f59e0b", [[0, Se], [Sut, 0]]],
-    ["soderberg", "Soderberg", "#60a5fa", [[0, Se], [Sy, 0]]],
-    ["gerber", "Gerber", "#4ade80", curve(Sut, x => Se * (1 - (x / Sut) ** 2))],
-    ["asme-elliptic", "ASME elliptic", "#c084fc", curve(Sy, x => Se * Math.sqrt(Math.max(0, 1 - (x / Sy) ** 2)))],
+    ["modified goodman", "Mod. Goodman", "#1d44b8", [[0, Se], [Sut, 0]]],
+    ["soderberg", "Soderberg", "#7a4fb0", [[0, Se], [Sy, 0]]],
+    ["gerber", "Gerber", "#18794e", curve(Sut, x => Se * (1 - (x / Sut) ** 2))],
+    ["asme-elliptic", "ASME elliptic", "#b86e00", curve(Sy, x => Se * Math.sqrt(Math.max(0, 1 - (x / Sy) ** 2)))],
   ];
   let body = ln(X(0), Y(0), X(xmax), Y(0)) + ln(X(0), Y(0), X(0), Y(ymax)) +
     `<polyline points="${X(0)},${Y(Sy)} ${X(Sy)},${Y(0)}" class="dash"/>` +
@@ -314,14 +476,14 @@ function haigh(Sut, Sy, Se, mean, alt, highlight, draggable) {
   body += T(308, 77, "Langer (yield)", "t", "start") + `<rect x="292" y="72" width="12" height="1" class="dash"/>`;
   const t = Math.min(mean > 0 ? xmax / mean : Infinity, alt > 0 ? ymax / alt : Infinity);
   if (Number.isFinite(t)) body += ln(X(0), Y(0), X(mean * t), Y(alt * t), "dash acc");
-  body += `<circle cx="${X(mean)}" cy="${Y(alt)}" r="5" fill="#fff"/>` + T(X(mean) + 8, Y(alt) - 8, draggable ? "your point (drag me)" : "your point", "t ink", "start");
+  body += `<circle cx="${X(mean)}" cy="${Y(alt)}" r="5" class="pt"/>` + T(X(mean) + 8, Y(alt) - 8, draggable ? "your point (drag me)" : "your point", "t ink", "start");
   if (draggable) body += H(X(mean), Y(alt), "mean", "alt", xmax / 335, -ymax / 195, 1, "mean / alternating stress");
   return svg(400, 254, body);
 }
 
 const DIAGRAMS = {
-  bolt(v) {
-    const d = num(v.diameter), L = num(v.length), Lt = Math.min(num(v.thread_length), L), p = num(v.pitch);
+  bolt(v, res) {
+    const d = num(v.diameter), L = num(v.length), Lt = Math.min(res("Thread length used"), L), p = res("Pitch used");
     if (!finite(d, L, Lt, p) || d <= 0 || L <= 0 || p <= 0) return "";
     const s = keep("bolt", Math.min(320 / (L + 0.65 * d), 60 / (0.75 * d))), x0 = 60, cy = 85, h = 0.75 * d * s, r = d * s / 2;
     const xh = x0 + 0.65 * d * s, xt = xh + (L - Lt) * s, xe = xh + L * s, step = Math.max(p * s, 3);
@@ -333,7 +495,7 @@ const DIAGRAMS = {
       T(x0 - 6, cy + 4, `⌀ ${fmt3(d)}`, "t ink", "end") +
       ln(xt, cy - r - 8, xe, cy - r - 8, "dash acc") + T((xt + xe) / 2, cy - r - 13, `thread ${fmt3(Lt)} mm`, "t acc") +
       ln(xh, cy + h + 12, xe, cy + h + 12, "dash") + T((xh + xe) / 2, cy + h + 26, `length L = ${fmt3(L)} mm`) +
-      H(xe, cy, "length", "", 1 / s, 0, 1, "bolt length") + H(xt, cy - r - 8, "thread_length", "", -1 / s, 0, 1, "thread length"));
+      H(xe, cy, "length", "", 1 / s, 0, 1, "bolt length"));
   },
   threaded_fastener(v, r) {
     const d = num(v.diameter), L = num(v.length), layers = parseJSON(v.layers);
@@ -371,7 +533,7 @@ const DIAGRAMS = {
     const X = x => 200 + (x - mx) * s, Y = y => 105 - (y - my) * s;
     let body = "", grab = "";  // handles go last so they sit on top of the bolts
     if (v.pattern === "bolt circle") grab = H(X(pts[0][0]), Y(pts[0][1]), "circle_diameter", "", 2 / s, 0, 1, "bolt circle diameter");
-    else {
+    else if (v.pattern === "grid") {
       const [c, n] = [num(v.columns), num(v.rows)], [x, y] = pts[pts.length - 1];
       grab = H(X(x), Y(y), c > 1 ? "x_spacing" : "", n > 1 ? "y_spacing" : "", c > 1 ? 2 / (c - 1) / s : 0, n > 1 ? -2 / (n - 1) / s : 0, 1, "bolt spacing");
     }
@@ -384,14 +546,14 @@ const DIAGRAMS = {
     });
     if (finite(...f)) {
       const [fx, fy] = f, Fm = Math.hypot(...F);
-      body += `<circle cx="${X(fx)}" cy="${Y(fy)}" r="8" fill="none" stroke="#f59e0b" stroke-width="2"/>` +
+      body += `<circle cx="${X(fx)}" cy="${Y(fy)}" r="8" fill="none" class="ring"/>` +
         ln(X(fx) - 5, Y(fy) - 5, X(fx) + 5, Y(fy) + 5, "line ink") + ln(X(fx) - 5, Y(fy) + 5, X(fx) + 5, Y(fy) - 5, "line ink") +
         T(X(fx) + 12, Y(fy) + 16, `F = ${fmt3(Fm)} N`, "t acc", "start") + H(X(fx), Y(fy), "force_x", "force_y", 1 / s, -1 / s, 1, "load position");
     }
     return svg(400, 215, body + grab + T(200, 208, "plan view · drag the load or the corner bolt", "t"));
   },
   endurance_limit(v, r) {
-    const Se0 = num(v.unmodified_Se);
+    const Se0 = r("Se' used");
     if (!finite(Se0) || Se0 <= 0) return "";
     const bar = (i, label, value, cls) => {
       const w = Math.max(0, value / Se0 * 220);
@@ -417,7 +579,7 @@ const DIAGRAMS = {
       T(200, 218, `${N} teeth · module ${fmt3(m)} mm · pitch diameter ${fmt3(m * N)} mm`, "t ink"));
   },
   transmission(v, r) {
-    const m = num(v.p_modulus), Np = Math.round(num(v.p_teeth_num)), Ng = Math.round(num(v.g_teeth_num));
+    const m = num(v.p_modulus), Np = Math.round(num(v.p_teeth_num)), Ng = Math.round(r("Gear teeth"));
     if (!finite(m, Np, Ng) || Np < 3 || Ng < 3 || Np > 400 || Ng > 400 || m <= 0) return "";
     const rp = m * Np / 2, rg = m * Ng / 2, s = Math.min(360 / (2 * rp + 2 * rg + 2 * m), 165 / (2 * (Math.max(rp, rg) + m)));
     const x1 = 20 + (rp + m) * s, x2 = x1 + (rp + rg) * s, cy = 105;
@@ -559,7 +721,7 @@ document.addEventListener("focusin", e => { if (!e.target.closest(".handle")) fo
 
 // ---- Compare: pinned designs per calculator, kept in the browser ----
 let last = null;
-const PINS_KEY = "me_toolbox.pins";
+const PINS_KEY = "me_toolbox.pins.v2";  // v2: inputs were regrouped and renamed
 const pins = parseJSON(localStorage.getItem(PINS_KEY)) || {};
 const savePins = () => localStorage.setItem(PINS_KEY, JSON.stringify(pins));
 const myPins = () => pins[current.id] || (pins[current.id] = []);
@@ -569,7 +731,8 @@ function compareRows() {  // [label, isInput, [cell per column]]; columns = pins
   const cols = [...myPins(), { name: "now", ...last }];
   const rows = [];
   for (const f of current.inputs) {
-    const vals = cols.map(c => String(c.values[f.name]));
+    const show = x => f.type === "json" ? (parseJSON(x) || []).map(r => r.join("/")).join(", ") : x === "" ? "auto" : String(x);
+    const vals = cols.map(c => show(c.values[f.name]));
     if (new Set(vals).size > 1) rows.push([f.label + (f.unit ? ` [${f.unit}]` : ""), true, vals]);
   }
   for (const [label] of last.results) {
@@ -607,12 +770,7 @@ function renderPins() {
 }
 
 function loadDesign(values) {
-  for (const f of current.inputs) {
-    const node = field(f.name);
-    if (!node || !(f.name in values)) continue;
-    if (f.type === "bool") node.checked = !!values[f.name]; else node.value = values[f.name];
-  }
-  document.getElementById("form").dispatchEvent(new Event("change"));  // re-applies grid / bolt circle visibility
+  buildForm(values);
   calculate();
 }
 
@@ -658,7 +816,7 @@ function refreshTools() {
     const sf = [...sRes.options].find(o => SAFETY.test(o.value));
     if (sf) sRes.value = sf.value;
   }
-  fillSelect(sIn, current.inputs.filter(f => f.type === "number" && !field(f.name).hidden).map(f => [f.name, f.label]));
+  fillSelect(sIn, current.inputs.filter(f => f.type === "number" && !field(f.name).closest(".f").hidden).map(f => [f.name, f.label]));
   if (sIn.value !== inputsBefore || !sLo.value) defaultRange();
 }
 
@@ -697,7 +855,7 @@ async function solve() {
   const x = +(ya === 0 ? a : (a + b) / 2).toPrecision(4), after = await evaluate(x);
   const f = current.inputs.find(i => i.name === name);
   const apply = el("button", { className: "b main", textContent: "Apply to form" });
-  apply.onclick = () => { field(name).value = x; sOut.replaceChildren(); calculate(); };
+  apply.onclick = () => { field(name).value = x; sOut.replaceChildren(); refreshForm(); calculate(); };
   const others = cross.slice(1).map(i => fmt3((xs[i] + xs[i + 1]) / 2));
   const rows = (after.results || []).filter(([l, v]) => Number.isFinite(Number(v))).map(([l, v]) => {
     const before = (last.results.find(r => r[0] === l) || [])[1];
@@ -727,6 +885,7 @@ async function runCalc(id, values) {
 }
 
 async function init() {
+  document.getElementById("alldetails").open = innerWidth > 1000;  // phones: verdict first, the full list on demand
   try {
     specs = pages ? await window.calcSpecs : await (await fetch("/api/calculators")).json();
   } catch (e) {

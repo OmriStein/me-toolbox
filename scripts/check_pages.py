@@ -48,7 +48,7 @@ def main():
 
 def check_interaction(page):
     """Drag a diagram handle, then solve for a target; returns the number of failures."""
-    page.click('#tree button:text-is("Helical compression spring")')
+    page.click('#tree button:text-is("Compression spring")')
     page.wait_for_timeout(3000)
     before = page.input_value('[name=max_force]')
     box = page.locator('#diagram .handle .knob').bounding_box()
@@ -58,7 +58,7 @@ def check_interaction(page):
     page.mouse.up()
     after = page.input_value('[name=max_force]')
     page.select_option('#s-result', 'Static safety factor')
-    page.fill('#s-target', '2')
+    page.fill('#s-target', '1.2')
     page.select_option('#s-input', 'wire_diameter')
     page.click('#s-go')
     page.wait_for_function("!/Solving/.test(document.getElementById('s-out').textContent)", timeout=120_000)
