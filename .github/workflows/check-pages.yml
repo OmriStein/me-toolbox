@@ -1,0 +1,19 @@
+name: check pages
+
+# Runs the GitHub Pages calculators in a real browser and prints every error to the log.
+on:
+  push:
+    branches: [ccr-932574da-hmfleu]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.47.0 && python -m playwright install --with-deps chromium
+      - run: python scripts/check_pages.py https://omristein.github.io/me-toolbox/
