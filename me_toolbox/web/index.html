@@ -121,7 +121,12 @@ async function calculate() {
   try {
     values = readForm();
   } catch (e) { return; }
-  const data = await runCalc(current.id, values);
+  let data;
+  try {
+    data = await runCalc(current.id, values);
+  } catch (e) {  // e.g. Python failed to run in the browser: show it instead of going silent
+    data = { ok: false, error: String(e) };
+  }
   const tbody = document.getElementById("results");
   const notes = document.getElementById("notes");
   tbody.replaceChildren();
