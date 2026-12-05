@@ -35,9 +35,31 @@ def main():
             status = 'ERROR' if error or not rows or not drawn else 'ok'
             failures += status == 'ERROR'
             print(f'{status:5} {rows:3} rows  diagram={bool(drawn)}  {title}  {error}', flush=True)
+        failures += check_interaction(page)
         browser.close()
     print(f'{failures} calculators failed', flush=True)
     sys.exit(1 if failures else 0)
+
+
+def check_interaction(page):
+    """Drag a diagram handle, then solve for a target; returns the number of failures."""
+    page.click('#tree button:text-is("Helical compression spring")')
+    page.wait_for_timeout(3000)
+    before = page.input_value('[name=max_force]')
+    box = page.locator('#diagram .handle .knob').bounding_box()
+    page.mouse.move(box['x'] + 8, box['y'] + 8)
+    page.mouse.down()
+    page.mouse.move(box['x'] + 8, box['y'] + 40, steps=5)
+    page.mouse.up()
+    after = page.input_value('[name=max_force]')
+    page.select_option('#s-result', 'Static safety factor')
+    page.fill('#s-target', '2')
+    page.select_option('#s-input', 'wire_diameter')
+    page.click('#s-go')
+    page.wait_for_function("!/Solving/.test(document.getElementById('s-out').textContent)", timeout=120_000)
+    solved = page.locator('#s-out').inner_text().split('\n')[0]
+    print(f'drag max_force {before} -> {after}; solve: {solved}', flush=True)
+    return (before == after) + (not solved.startswith('✔'))
 
 
 if __name__ == '__main__':

@@ -61,6 +61,28 @@
   .gauge b { position:absolute; left:33.33%; top:-3px; bottom:-3px; width:2px; background:var(--ink); }
   .good { background:var(--ok); } .warn { background:var(--acc); } .poor { background:var(--bad); }
   .badge { padding:1px 9px; border-radius:10px; color:#111; }
+  /* draggable diagram handles */
+  svg .handle { cursor:grab; touch-action:none; outline:none; }
+  svg .handle .knob { fill:var(--acc); fill-opacity:.25; stroke:var(--acc); stroke-width:2; stroke-dasharray:3 2; }
+  svg .handle:hover .knob, svg .handle:focus .knob { fill-opacity:.6; stroke:#fff; }
+  body.dragging, body.dragging svg .handle { cursor:grabbing; user-select:none; }
+  input.linked { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc); }
+  #dragtip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--acc); color:#fff;
+             padding:3px 7px; border-radius:3px; font-size:12px; z-index:9; }
+  /* compare and solve tools */
+  .tools { max-width:900px; margin-top:26px; }
+  .tools h3 { font-size:14px; margin:22px 0 8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  button.b { background:var(--panel2); border:1px solid var(--line); color:var(--ink); border-radius:3px;
+             padding:4px 10px; font:inherit; cursor:pointer; }
+  button.b:hover { border-color:var(--acc); } button.b.main { background:var(--acc); color:#111; border-color:var(--acc); }
+  button.x { background:none; border:0; color:var(--muted); cursor:pointer; font:inherit; padding:0 3px; }
+  .cmp { overflow-x:auto; } .cmp table { font-size:12px; } .cmp th { text-align:right; padding:4px; white-space:nowrap; }
+  .cmp td { text-align:right; white-space:nowrap; } .cmp td:first-child, .cmp th:first-child { text-align:left; white-space:normal; }
+  .cmp tr.inp td { color:var(--acc); } .cmp small { color:var(--muted); margin-left:4px; }
+  .cmp small.up { color:var(--ok); } .cmp small.dn { color:var(--bad); }
+  .solve { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .solve select { width:auto; max-width:240px; } .solve input { width:90px; }
+  #s-out { margin-top:10px; } #s-out td { font-size:12px; }
   /* phones: stack the panels, calculators in a scrolling row, results above the form */
   @media (max-width: 900px) {
     body { height:auto; display:block; }
@@ -85,6 +107,16 @@
   <section>
     <h2 id="title">Loading…</h2>
     <form id="form" autocomplete="off"></form>
+    <div class="tools">
+      <h3>Compare designs <button class="b main" id="pin">📌 Pin this design</button>
+        <button class="b" id="csv" hidden>Export CSV</button></h3>
+      <div class="cmp" id="pins"><span class="hint">Pin a design, change the inputs, and compare.</span></div>
+      <h3>Solve for a target</h3>
+      <div class="solve">Make <select id="s-result"></select> = <input id="s-target" type="number" step="any" value="1.5">
+        by changing <select id="s-input"></select> between <input id="s-lo" type="number" step="any">
+        and <input id="s-hi" type="number" step="any"> <button class="b main" id="s-go">Solve</button></div>
+      <div id="s-out"></div>
+    </div>
   </section>
   <aside>
     <div id="diagram"></div>
@@ -94,6 +126,7 @@
     <div class="notes" id="notes"></div>
   </aside>
 </main>
+<div id="dragtip" hidden></div>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 <script src="pyodide-backend.js"></script>
 <script>
@@ -184,7 +217,10 @@ async function calculate() {
     tbody.append(el("tr", {}, el("td", { textContent: label }), resultCell(label, value)));
   }
   diagram.innerHTML = drawDiagram(values, data.results);
+  if (focusHandle) { const h = diagram.querySelector(`[data-drag="${focusHandle}"]`); if (h) h.focus(); }
   notes.textContent = data.notes.join("\n");
+  last = { values, results: data.results };
+  refreshTools();
 }
 
 function select(spec, button) {
@@ -192,6 +228,8 @@ function select(spec, button) {
   document.querySelectorAll("#tree button").forEach(b => b.classList.toggle("on", b === button));
   document.getElementById("title").textContent = spec.title;
   document.getElementById("study").textContent = `${spec.domain} › ${spec.title}`;
+  last = null;  // pins and solver must not mix calculators
+  document.getElementById("s-out").replaceChildren();
   buildForm();
   calculate();
 }
@@ -222,6 +260,13 @@ const T = (x, y, s, cls = "t", anchor = "middle") =>
   `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${s}</text>`;
 const ln = (x1, y1, x2, y2, cls = "line") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}"/>`;
 const svg = (w, h, body) => `<svg viewBox="0 0 ${w} ${h}" role="img">${body}</svg>`;
+// A draggable point linked to number fields fx/fy ("" = none); kx/ky = field units per SVG unit.
+const H = (x, y, fx, fy, kx, ky, step = 1, title = "drag") => !finite(x, y, kx, ky) ? "" :
+  `<g class="handle" tabindex="0" data-drag="${fx},${fy}" data-k="${kx},${ky}" data-step="${step}"><title>${title} (Shift = fine, arrow keys nudge)</title>` +
+  `<circle cx="${x}" cy="${y}" r="16" fill="transparent"/><circle cx="${x}" cy="${y}" r="8" class="knob"/></g>`;
+// Auto-fitted diagrams keep their scale while a handle is dragged, so the point stays under the pointer.
+const views = {};
+const keep = (key, view) => drag ? (views[key] = views[key] || view) : (views[key] = view);
 
 function coil(x, y, len, w, turns, cls, horizontal = false) {
   const n = Math.max(4, Math.min(80, Math.round(turns * 2))), pts = [];
@@ -245,9 +290,9 @@ function gearShape(cx, cy, N, m, s, rot) {
 }
 
 // Haigh (mean vs alternating stress) diagram with the failure lines and the operating point
-function haigh(Sut, Sy, Se, mean, alt, highlight) {
+function haigh(Sut, Sy, Se, mean, alt, highlight, draggable) {
   if (!finite(Sut, Sy, Se, mean, alt) || Sut <= 0 || Sy <= 0 || Se <= 0) return "";
-  const xmax = Math.max(Sut, mean) * 1.05, ymax = Math.max(Se, Sy, alt) * 1.1;
+  const { xmax, ymax } = keep("haigh", { xmax: Math.max(Sut, mean) * 1.05, ymax: Math.max(Se, Sy, alt) * 1.1 });
   const X = x => 45 + x / xmax * 335, Y = y => 215 - y / ymax * 195;
   const curve = (x1, f) => Array.from({ length: 41 }, (_, i) => [x1 * i / 40, f(x1 * i / 40)]);
   const lines = [
@@ -269,7 +314,8 @@ function haigh(Sut, Sy, Se, mean, alt, highlight) {
   body += T(308, 77, "Langer (yield)", "t", "start") + `<rect x="292" y="72" width="12" height="1" class="dash"/>`;
   const t = Math.min(mean > 0 ? xmax / mean : Infinity, alt > 0 ? ymax / alt : Infinity);
   if (Number.isFinite(t)) body += ln(X(0), Y(0), X(mean * t), Y(alt * t), "dash acc");
-  body += `<circle cx="${X(mean)}" cy="${Y(alt)}" r="5" fill="#fff"/>` + T(X(mean) + 8, Y(alt) - 8, "your point", "t ink", "start");
+  body += `<circle cx="${X(mean)}" cy="${Y(alt)}" r="5" fill="#fff"/>` + T(X(mean) + 8, Y(alt) - 8, draggable ? "your point (drag me)" : "your point", "t ink", "start");
+  if (draggable) body += H(X(mean), Y(alt), "mean", "alt", xmax / 335, -ymax / 195, 1, "mean / alternating stress");
   return svg(400, 254, body);
 }
 
@@ -277,7 +323,7 @@ const DIAGRAMS = {
   bolt(v) {
     const d = num(v.diameter), L = num(v.length), Lt = Math.min(num(v.thread_length), L), p = num(v.pitch);
     if (!finite(d, L, Lt, p) || d <= 0 || L <= 0 || p <= 0) return "";
-    const s = Math.min(320 / (L + 0.65 * d), 60 / (0.75 * d)), x0 = 60, cy = 85, h = 0.75 * d * s, r = d * s / 2;
+    const s = keep("bolt", Math.min(320 / (L + 0.65 * d), 60 / (0.75 * d))), x0 = 60, cy = 85, h = 0.75 * d * s, r = d * s / 2;
     const xh = x0 + 0.65 * d * s, xt = xh + (L - Lt) * s, xe = xh + L * s, step = Math.max(p * s, 3);
     let threads = "";
     for (let x = xt; x + step / 2 <= xe; x += step) threads += ln(x, cy - r, x + step / 2, cy + r);
@@ -286,7 +332,8 @@ const DIAGRAMS = {
       `<rect x="${xh}" y="${cy - r}" width="${xe - xh}" height="${2 * r}" class="metal2"/>` + threads +
       T(x0 - 6, cy + 4, `⌀ ${fmt3(d)}`, "t ink", "end") +
       ln(xt, cy - r - 8, xe, cy - r - 8, "dash acc") + T((xt + xe) / 2, cy - r - 13, `thread ${fmt3(Lt)} mm`, "t acc") +
-      ln(xh, cy + h + 12, xe, cy + h + 12, "dash") + T((xh + xe) / 2, cy + h + 26, `length L = ${fmt3(L)} mm`));
+      ln(xh, cy + h + 12, xe, cy + h + 12, "dash") + T((xh + xe) / 2, cy + h + 26, `length L = ${fmt3(L)} mm`) +
+      H(xe, cy, "length", "", 1 / s, 0, 1, "bolt length") + H(xt, cy - r - 8, "thread_length", "", -1 / s, 0, 1, "thread length"));
   },
   threaded_fastener(v, r) {
     const d = num(v.diameter), L = num(v.length), layers = parseJSON(v.layers);
@@ -318,10 +365,16 @@ const DIAGRAMS = {
     if (!pts.length) return "";
     const all = [...pts, ...ax, ...(finite(...f) ? [f] : [])];
     const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
-    const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
-    const s = Math.min(300 / ((Math.max(...xs) - Math.min(...xs)) || 1), 150 / ((Math.max(...ys) - Math.min(...ys)) || 1));
+    const { mx, my, s } = keep("bolt_pattern" + v.pattern, {
+      mx: (Math.min(...xs) + Math.max(...xs)) / 2, my: (Math.min(...ys) + Math.max(...ys)) / 2,
+      s: Math.min(300 / ((Math.max(...xs) - Math.min(...xs)) || 1), 150 / ((Math.max(...ys) - Math.min(...ys)) || 1)) });
     const X = x => 200 + (x - mx) * s, Y = y => 105 - (y - my) * s;
-    let body = "";
+    let body = "", grab = "";  // handles go last so they sit on top of the bolts
+    if (v.pattern === "bolt circle") grab = H(X(pts[0][0]), Y(pts[0][1]), "circle_diameter", "", 2 / s, 0, 1, "bolt circle diameter");
+    else {
+      const [c, n] = [num(v.columns), num(v.rows)], [x, y] = pts[pts.length - 1];
+      grab = H(X(x), Y(y), c > 1 ? "x_spacing" : "", n > 1 ? "y_spacing" : "", c > 1 ? 2 / (c - 1) / s : 0, n > 1 ? -2 / (n - 1) / s : 0, 1, "bolt spacing");
+    }
     if (ax.length === 2) {
       const [a, b] = ax;
       body += ln(X(a[0]), Y(a[1]), X(b[0]), Y(b[1]), "dash acc") + T(X(b[0]), Y(b[1]) - 8, "tipping axis", "t acc");
@@ -333,9 +386,9 @@ const DIAGRAMS = {
       const [fx, fy] = f, Fm = Math.hypot(...F);
       body += `<circle cx="${X(fx)}" cy="${Y(fy)}" r="8" fill="none" stroke="#f59e0b" stroke-width="2"/>` +
         ln(X(fx) - 5, Y(fy) - 5, X(fx) + 5, Y(fy) + 5, "line ink") + ln(X(fx) - 5, Y(fy) + 5, X(fx) + 5, Y(fy) - 5, "line ink") +
-        T(X(fx) + 12, Y(fy) + 16, `F = ${fmt3(Fm)} N`, "t acc", "start");
+        T(X(fx) + 12, Y(fy) + 16, `F = ${fmt3(Fm)} N`, "t acc", "start") + H(X(fx), Y(fy), "force_x", "force_y", 1 / s, -1 / s, 1, "load position");
     }
-    return svg(400, 215, body + T(200, 208, "plan view: bolts (numbered), load F, tipping axis", "t"));
+    return svg(400, 215, body + grab + T(200, 208, "plan view · drag the load or the corner bolt", "t"));
   },
   endurance_limit(v, r) {
     const Se0 = num(v.unmodified_Se);
@@ -356,7 +409,7 @@ const DIAGRAMS = {
   },
   fatigue_analysis: (v, r) => haigh(num(v.Sut), num(v.Sy), num(v.Se),
     r("Mean equivalent stress"), r("Alternating equivalent stress"), null),
-  failure_criteria: v => haigh(num(v.Sut), num(v.Sy), num(v.Se), num(v.mean), num(v.alt), v.criterion),
+  failure_criteria: v => haigh(num(v.Sut), num(v.Sy), num(v.Se), num(v.mean), num(v.alt), v.criterion, true),
   single_gear(v) {
     const N = Math.round(num(v.s_teeth_num)), m = num(v.s_modulus);
     if (!finite(N, m) || N < 3 || N > 400 || m <= 0) return "";
@@ -388,7 +441,7 @@ const DIAGRAMS = {
     const L0 = r("Free length L0"), Ls = r("Solid length Ls"), Na = r("Active coils Na");
     const Lf = L0 - num(v.max_force) / num(v.spring_rate), D = num(v.spring_diameter);
     if (!finite(L0, Ls, Lf, D, Na) || L0 <= 0) return "";
-    const s = 160 / Math.max(L0, D), base = 195, w = Math.min(D * s, 70), turns = Na + 2, bottoms = Lf < Ls;
+    const s = keep("cs", 160 / Math.max(L0, D)), base = 195, w = Math.min(D * s, 70), turns = Na + 2, bottoms = Lf < Ls;
     const one = (x, len, label, cls) => {
       const h = Math.max(len, 0) * s;
       return coil(x, base - h, h, w, turns, cls) + ln(x - w / 2 - 8, base - h, x + w / 2 + 8, base - h, "plate") +
@@ -396,19 +449,21 @@ const DIAGRAMS = {
     };
     return svg(400, 235, ln(10, base, 390, base, "ground") + one(70, L0, "free  L0", "") +
       one(200, Lf, bottoms ? "at Fmax: bottoms out!" : "at Fmax", bottoms ? "bad" : "acc") +
-      one(330, Ls, "solid  Ls", "muted") + T(200, 230, `${fmt3(Na)} active coils · ⌀ ${fmt3(D)} mm`, "t"));
+      one(330, Ls, "solid  Ls", "muted") + T(200, 230, `${fmt3(Na)} active coils · ⌀ ${fmt3(D)} mm`, "t") +
+      H(200, base - Math.max(Lf, 0) * s, "", "max_force", 0, num(v.spring_rate) / s, 1, "max force (drag the loaded spring)"));
   },
   extension_spring(v, r) {
     const L0 = r("Free length L0"), Nb = r("Body coils"), D = num(v.spring_diameter);
     const Lf = L0 + (num(v.max_force) - num(v.initial_tension)) / num(v.spring_rate);
     if (!finite(L0, Lf, D, Nb) || L0 <= 0 || Lf <= 0) return "";
-    const s = 290 / Math.max(L0, Lf), w = Math.min(D * s, 36);
+    const s = keep("es", 290 / Math.max(L0, Lf)), w = Math.min(D * s, 36);
     const row = (y, len, label, cls) =>
       `<circle cx="${50}" cy="${y}" r="${w / 2}" class="spring ${cls}"/>` +
       coil(50 + w / 2, y, len * s - w, w, Nb, cls, true) +
       `<circle cx="${50 + len * s}" cy="${y}" r="${w / 2}" class="spring ${cls}"/>` +
       T(50 + len * s / 2, y + w / 2 + 18, `${label}: ${fmt3(len)} mm`, "t ink");
-    return svg(400, 200, row(55, L0, "free length L0", "") + row(140, Lf, "stretched at Fmax", "acc"));
+    return svg(400, 200, row(55, L0, "free length L0", "") + row(140, Lf, "stretched at Fmax", "acc") +
+      H(50 + Lf * s, 140, "max_force", "", num(v.spring_rate) / s, 0, 1, "max force (drag the stretched end)"));
   },
   torsion_spring(v) {
     const D = num(v.spring_diameter), l1 = num(v.leg1), l2 = num(v.leg2), th = num(v.max_moment) / num(v.spring_rate);
@@ -435,6 +490,229 @@ function drawDiagram(values, results) {
     return "";
   }
 }
+
+// ---- Dragging: pointer moves a handle's fields; Shift = 10x finer; arrow keys nudge one step ----
+let drag = null, focusHandle = null, busy = false, again = false;
+const diagramBox = document.getElementById("diagram"), tip = document.getElementById("dragtip");
+const field = name => name ? document.querySelector(`#form [name="${name}"]`) : null;
+const decimals = step => Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+function setField(name, value, step) {
+  const input = field(name);
+  if (input && Number.isFinite(value)) input.value = (Math.round(value / step) * step).toFixed(decimals(step));
+}
+async function liveCalc() {  // recalculate as fast as the backend allows, never two at once
+  if (busy) { again = true; return; }
+  busy = true;
+  do { again = false; await calculate(); } while (again);
+  busy = false;
+}
+const handleInfo = g => ({ names: g.dataset.drag.split(","), k: g.dataset.k.split(",").map(Number), step: Number(g.dataset.step) });
+const showTip = (names, x, y) => {
+  tip.textContent = names.filter(Boolean).map(n => {
+    const f = current.inputs.find(i => i.name === n);
+    return `${f.label} = ${field(n).value} ${f.unit}`;
+  }).join("   ");
+  Object.assign(tip.style, { left: `${x + 16}px`, top: `${y + 16}px` });
+  tip.hidden = false;
+};
+diagramBox.addEventListener("pointerdown", e => {
+  const g = e.target.closest(".handle");
+  if (!g) return;
+  e.preventDefault();
+  const box = g.ownerSVGElement, info = handleInfo(g);
+  drag = { ...info, key: g.dataset.drag, x: e.clientX, y: e.clientY, acc: [0, 0],
+           unit: box.viewBox.baseVal.width / box.getBoundingClientRect().width,
+           start: info.names.map(n => Number((field(n) || {}).value)) };
+  info.names.forEach(n => field(n) && field(n).classList.add("linked"));
+  document.body.classList.add("dragging");
+  showTip(info.names, e.clientX, e.clientY);
+});
+window.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const fine = e.shiftKey ? 0.1 : 1, d = [e.clientX - drag.x, e.clientY - drag.y];
+  drag.x = e.clientX; drag.y = e.clientY;
+  drag.names.forEach((n, i) => {
+    drag.acc[i] += d[i] * drag.unit * drag.k[i] * fine;
+    setField(n, drag.start[i] + drag.acc[i], drag.step * fine);
+  });
+  showTip(drag.names, e.clientX, e.clientY);
+  liveCalc();
+});
+window.addEventListener("pointerup", () => {
+  if (!drag) return;
+  drag.names.forEach(n => field(n) && field(n).classList.remove("linked"));
+  drag = null;
+  tip.hidden = true;
+  document.body.classList.remove("dragging");
+  liveCalc();  // redraw at a freshly fitted scale
+});
+diagramBox.addEventListener("keydown", e => {
+  const g = e.target.closest(".handle"), dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!g || !dir) return;
+  e.preventDefault();
+  const { names, k, step } = handleInfo(g), st = step * (e.shiftKey ? 0.1 : 1);
+  names.forEach((n, i) => { if (field(n) && k[i] && dir[i]) setField(n, Number(field(n).value) + dir[i] * Math.sign(k[i]) * st, st); });
+  focusHandle = g.dataset.drag;
+  liveCalc();
+});
+document.addEventListener("focusin", e => { if (!e.target.closest(".handle")) focusHandle = null; });
+
+// ---- Compare: pinned designs per calculator, kept in the browser ----
+let last = null;
+const PINS_KEY = "me_toolbox.pins";
+const pins = parseJSON(localStorage.getItem(PINS_KEY)) || {};
+const savePins = () => localStorage.setItem(PINS_KEY, JSON.stringify(pins));
+const myPins = () => pins[current.id] || (pins[current.id] = []);
+const pct = (a, b) => (b - a) / Math.abs(a) * 100;
+
+function compareRows() {  // [label, isInput, [cell per column]]; columns = pins + "now"
+  const cols = [...myPins(), { name: "now", ...last }];
+  const rows = [];
+  for (const f of current.inputs) {
+    const vals = cols.map(c => String(c.values[f.name]));
+    if (new Set(vals).size > 1) rows.push([f.label + (f.unit ? ` [${f.unit}]` : ""), true, vals]);
+  }
+  for (const [label] of last.results) {
+    rows.push([label, false, cols.map(c => { const x = c.results.find(r => r[0] === label); return x ? x[1] : ""; })]);
+  }
+  return { cols, rows };
+}
+
+function renderPins() {
+  const box = document.getElementById("pins");
+  document.getElementById("csv").hidden = !myPins().length;
+  if (!myPins().length || !last) {
+    box.replaceChildren(el("span", { className: "hint", textContent: "Pin a design, change the inputs, and compare." }));
+    return;
+  }
+  const { cols, rows } = compareRows();
+  const head = el("tr", {}, el("th", { textContent: "vs first pin" }), ...cols.map((c, i) => {
+    if (c.name === "now") return el("th", { textContent: "now" });
+    const load = el("button", { className: "x", textContent: "↺", title: "load into the form" });
+    const del = el("button", { className: "x", textContent: "×", title: "remove" });
+    load.onclick = () => loadDesign(c.values);
+    del.onclick = () => { myPins().splice(i, 1); savePins(); renderPins(); };
+    return el("th", {}, c.name, load, del);
+  }));
+  const body = rows.map(([label, isInput, cells]) => el("tr", { className: isInput ? "inp" : "" },
+    el("td", { textContent: label }), ...cells.map((v, i) => {
+      const td = el("td", { textContent: v }), a = Number(cells[0]), b = Number(v);
+      if (i && !isInput && v !== "" && cells[0] !== "" && finite(a, b) && a !== 0 && a !== b) {
+        const p = pct(a, b), better = SAFETY.test(label) ? (p > 0 ? "up" : "dn") : "";
+        td.append(el("small", { className: better, textContent: `${p > 0 ? "+" : ""}${fmt3(p)}%` }));
+      }
+      return td;
+    })));
+  box.replaceChildren(el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
+}
+
+function loadDesign(values) {
+  for (const f of current.inputs) {
+    const node = field(f.name);
+    if (!node || !(f.name in values)) continue;
+    if (f.type === "bool") node.checked = !!values[f.name]; else node.value = values[f.name];
+  }
+  document.getElementById("form").dispatchEvent(new Event("change"));  // re-applies grid / bolt circle visibility
+  calculate();
+}
+
+document.getElementById("pin").onclick = () => {
+  if (!last) return;
+  const used = myPins().map(p => p.name);
+  const name = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].find(n => !used.includes(n)) || String(used.length + 1);
+  myPins().push({ name, values: last.values, results: last.results });
+  savePins();
+  renderPins();
+};
+document.getElementById("csv").onclick = () => {
+  const { cols, rows } = compareRows();
+  const q = x => `"${String(x).replace(/"/g, '""')}"`;
+  const text = [["", ...cols.map(c => c.name)], ...rows.map(([l, , cells]) => [l, ...cells])].map(r => r.map(q).join(",")).join("\n");
+  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: `${current.id}-compare.csv` });
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+// ---- Solve: scan the range, then bisect the crossing nearest the current value ----
+const sRes = document.getElementById("s-result"), sIn = document.getElementById("s-input");
+const sLo = document.getElementById("s-lo"), sHi = document.getElementById("s-hi"), sOut = document.getElementById("s-out");
+let solving = false;
+
+function fillSelect(sel, options) {  // keep the user's choice when it still exists
+  const keepValue = sel.value;
+  sel.replaceChildren(...options.map(([value, text]) => el("option", { value, textContent: text })));
+  if (options.some(([value]) => value === keepValue)) sel.value = keepValue;
+}
+function defaultRange() {
+  const x = Number(last.values[sIn.value]);
+  [sLo.value, sHi.value] = x ? [+(x / 2).toPrecision(3), +(x * 2).toPrecision(3)].sort((a, b) => a - b) : [0, 100];
+}
+sIn.onchange = defaultRange;
+
+function refreshTools() {
+  renderPins();
+  if (solving) return;
+  const inputsBefore = sIn.value, resultBefore = sRes.value;
+  fillSelect(sRes, last.results.filter(([, v]) => v !== "" && Number.isFinite(Number(v))).map(([l]) => [l, l]));
+  if (sRes.value !== resultBefore) {  // new calculator: start from its first safety factor
+    const sf = [...sRes.options].find(o => SAFETY.test(o.value));
+    if (sf) sRes.value = sf.value;
+  }
+  fillSelect(sIn, current.inputs.filter(f => f.type === "number" && !field(f.name).hidden).map(f => [f.name, f.label]));
+  if (sIn.value !== inputsBefore || !sLo.value) defaultRange();
+}
+
+async function solve() {
+  const label = sRes.value, name = sIn.value, target = Number(document.getElementById("s-target").value);
+  const lo = Number(sLo.value), hi = Number(sHi.value), base = { ...last.values }, x0 = Number(base[name]);
+  const say = text => sOut.replaceChildren(el("span", { className: "hint", textContent: text }));
+  if (!label || !name || !finite(target, lo, hi) || lo >= hi) return say("Pick a result and an input, and a range with low < high.");
+  let runs = 0;
+  const evaluate = async x => {
+    say(`Solving… ${++runs} runs`);
+    await new Promise(r => setTimeout(r));  // let the page repaint between Python runs
+    try {
+      const d = await runCalc(current.id, { ...base, [name]: String(x) });
+      const row = d.ok && d.results.find(r => r[0] === label);
+      return row ? { y: Number(row[1]) - target, results: d.results } : { y: NaN };
+    } catch (e) { return { y: NaN }; }
+  };
+  const N = 20, xs = Array.from({ length: N + 1 }, (_, i) => lo + (hi - lo) * i / N), ys = [];
+  for (const x of xs) ys.push((await evaluate(x)).y);
+  const cross = [];
+  for (let i = 0; i < N; i++) if (finite(ys[i], ys[i + 1]) && (ys[i] === 0 || Math.sign(ys[i]) !== Math.sign(ys[i + 1]))) cross.push(i);
+  if (!cross.length) {
+    const got = ys.filter(Number.isFinite).map(y => y + target);
+    return say(got.length ? `${label} only reaches ${fmt3(Math.min(...got))} to ${fmt3(Math.max(...got))} in this range, never ${target}. Try a wider range or another input.`
+                          : "The calculator fails across this whole range.");
+  }
+  cross.sort((a, b) => Math.abs(xs[a] - x0) - Math.abs(xs[b] - x0));
+  let a = xs[cross[0]], b = xs[cross[0] + 1], ya = ys[cross[0]];
+  for (let k = 0; k < 30 && ya !== 0 && b - a > 1e-6 * Math.max(1, Math.abs(b)); k++) {
+    const m = (a + b) / 2, ym = (await evaluate(m)).y;
+    if (!Number.isFinite(ym)) break;
+    if (ym === 0) { a = b = m; break; }
+    if (Math.sign(ym) === Math.sign(ya)) { a = m; ya = ym; } else b = m;
+  }
+  const x = +(ya === 0 ? a : (a + b) / 2).toPrecision(4), after = await evaluate(x);
+  const f = current.inputs.find(i => i.name === name);
+  const apply = el("button", { className: "b main", textContent: "Apply to form" });
+  apply.onclick = () => { field(name).value = x; sOut.replaceChildren(); calculate(); };
+  const others = cross.slice(1).map(i => fmt3((xs[i] + xs[i + 1]) / 2));
+  const rows = (after.results || []).filter(([l, v]) => Number.isFinite(Number(v))).map(([l, v]) => {
+    const before = (last.results.find(r => r[0] === l) || [])[1];
+    return el("tr", {}, el("td", { textContent: l }), el("td", { className: "v", textContent: `${before} → ${v}` }));
+  });
+  sOut.replaceChildren(
+    el("div", { textContent: `✔ ${f.label} = ${x} ${f.unit} gives ${label} = ${target} (now ${fmt3(x0)})` +
+      (others.length ? `. Also crosses near ${others.join(", ")}.` : "") }),
+    el("table", {}, el("tbody", {}, ...rows)), apply);
+}
+document.getElementById("s-go").onclick = async () => {
+  if (solving || !last) return;
+  solving = true;
+  try { await solve(); } finally { solving = false; }
+};
 
 // Local server: calls the Python API. GitHub Pages build: window.calcReady runs Python in the browser.
 let backend = null;
