@@ -8,4 +8,5 @@ venv/
 setup.py
 .ipynb_checkpoints/
 /examples/springs_examples/old/
-/old/__pycache__/
+/old/
+__pycache__/
