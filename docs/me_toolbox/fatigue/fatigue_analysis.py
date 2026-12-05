@@ -7,8 +7,6 @@ from sympy import sqrt
 from me_toolbox.tools import print_atributes
 from me_toolbox.fatigue import FailureCriteria
 
-from icecream import ic
-
 class FatigueAnalysis:
     """Perform fatigue analysis"""
 
