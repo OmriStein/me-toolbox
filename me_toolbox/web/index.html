@@ -45,7 +45,7 @@
   .gname { font-weight:600; font-size:15px; margin-bottom:6px; }
   .f { display:grid; grid-template-columns:minmax(150px, 1fr) 190px; gap:2px 12px; align-items:center; padding:3px 0; }
   .f > label { cursor:default; }
-  .f.num > label { cursor:ew-resize; user-select:none; }
+  .f.num > label { cursor:ew-resize; user-select:none; touch-action:pan-y; }
   .f.num > label:hover { color:var(--blue); }
   .f.changed > label::after { content:""; display:inline-block; width:6px; height:6px; margin-left:6px;
                               border-radius:50%; background:var(--blue); vertical-align:middle; }
@@ -96,6 +96,7 @@
   .good { background:var(--ok); } .warn { background:var(--warn); } .poor { background:var(--bad); }
   .checks { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
   .chip { font-size:12.5px; padding:1px 8px; border:1px solid currentColor; }
+  .verdict.stale, #diagram.stale { opacity:.4; }
   .error { color:var(--bad); border-left:3px solid var(--bad); background:#fbeceb; padding:8px 10px; margin:8px 0; }
   .wait { color:var(--graphite); }
   #notes { margin-top:12px; color:var(--graphite); font-size:12.5px; white-space:pre-wrap; }
@@ -328,9 +329,11 @@ async function calculate() {
   if (!data.ok) {
     errBox.replaceChildren(el("div", { className: "error", textContent: data.error.replace(/^\w+Error: /, "") }));
     document.getElementById("verdict").classList.add("stale");
+    diagram.classList.add("stale");
     return;  // keep the last good verdict on screen while a guess is out of range
   }
   errBox.replaceChildren();
+  diagram.classList.remove("stale");
   tbody.replaceChildren(...data.results.map(([label, value]) =>
     el("tr", {}, el("td", { textContent: label }), el("td", { className: "v", textContent: value }))));
   renderVerdict(data.results);
@@ -349,6 +352,8 @@ function select(spec, button) {
   last = null;  // pins and solver must not mix calculators
   document.getElementById("s-out").replaceChildren();
   document.getElementById("diagram").replaceChildren();
+  document.getElementById("results").replaceChildren();
+  document.getElementById("verdict").replaceChildren();
   buildForm();
   calculate();
 }
@@ -405,12 +410,14 @@ window.addEventListener("pointermove", e => {
   refreshForm();
   liveCalc();
 });
-window.addEventListener("pointerup", () => {
+const endScrub = () => {
   if (!scrub) return;
   if (scrub.moved) { scrub.input.classList.remove("linked"); document.body.classList.remove("scrubbing"); }
   else scrub.input.focus();
   scrub = null;
-});
+};
+window.addEventListener("pointerup", endScrub);
+window.addEventListener("pointercancel", endScrub);  // touch scroll that started on a label
 
 // ---- Diagrams: SVG sketches drawn from the form values (v) and results (r) ----
 // Only numbers reach the SVG markup (Number()/toPrecision), never raw input text.
