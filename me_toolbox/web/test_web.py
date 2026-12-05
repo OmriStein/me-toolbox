@@ -67,3 +67,15 @@ class TestPagesBridge(TestCase):
         data = json.loads(run_calc('bolt', '{"diameter": "3"}'))  # M3 is outside the 8.8 table
         self.assertFalse(data['ok'])
         self.assertIn('Diameter', data['error'])
+
+
+class TestFormat(TestCase):
+    def test_library_value_types(self):
+        import mpmath
+        import numpy as np
+        import sympy
+        from me_toolbox.web.server import fmt
+        for value, text in [(sympy.true, 'yes'), (np.bool_(False), 'no'), (mpmath.mpf('19819.8442'), '1.982e+04'),
+                            (sympy.sqrt(2), '1.414'), (20, '20'), (None, 'None'), ((1.23456, 'a'), '1.235, a'),
+                            ({'n': 0.5}, 'n: 0.5')]:
+            self.assertEqual(fmt(value), text)

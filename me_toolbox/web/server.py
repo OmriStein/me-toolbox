@@ -17,8 +17,13 @@ def fmt(value):
     """Text for one result value (numbers to 4 significant digits, lists and dicts inline)."""
     if hasattr(value, 'tolist'):  # numpy scalars and arrays
         value = value.tolist()
-    if isinstance(value, bool):
-        return 'yes' if value else 'no'
+    if str(value) in ('True', 'False'):  # Python, numpy and sympy booleans
+        return 'yes' if str(value) == 'True' else 'no'
+    if not isinstance(value, (str, list, tuple, dict)):
+        try:  # sympy and mpmath numbers come out of the library too
+            value = float(value)
+        except (TypeError, ValueError):
+            pass
     if isinstance(value, float):
         return f'{value:.4g}'
     if isinstance(value, (list, tuple)):

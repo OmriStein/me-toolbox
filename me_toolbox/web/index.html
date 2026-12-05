@@ -15,7 +15,7 @@
            border-bottom:1px solid var(--line); }
   header b { color:#fff; }
   header span { color:var(--muted); }
-  main { display:grid; grid-template-columns: 240px 1fr 340px; min-height:0; }
+  main { display:grid; grid-template-columns: 240px 1fr 420px; min-height:0; }
   nav { background:var(--panel); border-right:1px solid var(--line); overflow:auto; padding:10px; }
   nav h4 { margin:12px 6px 6px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
   nav button { display:block; width:100%; text-align:left; background:none; border:0; color:var(--ink);
@@ -41,6 +41,38 @@
   .error { color:var(--bad); background:#3a1f1f; padding:8px 10px; border-radius:4px; margin-bottom:10px; }
   .notes { margin-top:14px; color:var(--muted); font-size:12px; white-space:pre-wrap; }
   .hint { color:var(--muted); }
+  /* diagrams (inline SVG) */
+  #diagram svg { width:100%; height:auto; display:block; margin-bottom:14px; background:#1b1f24;
+                 border:1px solid var(--line); border-radius:4px; }
+  svg .t { fill:var(--muted); font-size:11px; }
+  svg .t.acc { fill:var(--acc); } svg .t.ink { fill:var(--ink); } svg .t.bad { fill:var(--bad); }
+  svg .line { stroke:var(--muted); stroke-width:1; fill:none; } svg .line.ink { stroke:var(--ink); stroke-width:2; }
+  svg .dash { stroke:var(--muted); stroke-width:1; stroke-dasharray:4 3; fill:none; } svg .dash.acc { stroke:var(--acc); }
+  svg .spring { stroke:var(--ink); stroke-width:2; fill:none; } svg .spring.acc { stroke:var(--acc); }
+  svg .spring.muted { stroke:var(--muted); } svg .spring.bad { stroke:var(--bad); }
+  svg .plate { stroke:var(--ink); stroke-width:3; } svg .ground { stroke:var(--muted); stroke-width:2; }
+  svg .metal { fill:#4b5563; stroke:#9ca3af; } svg .metal2 { fill:#64748b; stroke:#9ca3af; }
+  svg .gear { fill:#3a414b; stroke:var(--ink); stroke-width:1; }
+  svg .accfill { fill:var(--acc); } svg .okfill { fill:var(--ok); } svg .badfill { fill:var(--bad); }
+  /* safety-factor gauge: 0..3, the tick is 1.0 (failure) */
+  .gauge { position:relative; height:6px; background:var(--line); border-radius:3px; margin-top:5px; }
+  .gauge i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; }
+  .gauge b { position:absolute; left:33.33%; top:-3px; bottom:-3px; width:2px; background:var(--ink); }
+  .good { background:var(--ok); } .warn { background:var(--acc); } .poor { background:var(--bad); }
+  .badge { padding:1px 9px; border-radius:10px; color:#111; }
+  /* phones: stack the panels, calculators in a scrolling row, results above the form */
+  @media (max-width: 900px) {
+    body { height:auto; display:block; }
+    header span:last-child { display:none; }
+    main { display:flex; flex-direction:column; }
+    nav { display:flex; overflow-x:auto; gap:4px; border-right:0; border-bottom:1px solid var(--line); }
+    nav h4 { display:none; }
+    nav button { width:auto; flex:none; white-space:nowrap; padding:6px 10px; }
+    aside { order:1; border-left:0; border-bottom:1px solid var(--line); }
+    section { order:2; }
+    form { grid-template-columns:1fr; gap:4px; }
+    form label { margin-top:8px; }
+  }
 </style>
 </head>
 <body>
@@ -54,6 +86,7 @@
     <form id="form" autocomplete="off"></form>
   </section>
   <aside>
+    <div id="diagram"></div>
     <h4>Results</h4>
     <div id="error"></div>
     <table><tbody id="results"><tr><td class="hint">Pick a calculator on the left.</td></tr></tbody></table>
@@ -131,14 +164,17 @@ async function calculate() {
   const notes = document.getElementById("notes");
   tbody.replaceChildren();
   notes.textContent = "";
+  const diagram = document.getElementById("diagram");
   if (!data.ok) {
     errBox.replaceChildren(el("div", { className: "error", textContent: data.error }));
+    diagram.replaceChildren();
     return;
   }
   errBox.replaceChildren();
   for (const [label, value] of data.results) {
-    tbody.append(el("tr", {}, el("td", { textContent: label }), el("td", { className: "v", textContent: value })));
+    tbody.append(el("tr", {}, el("td", { textContent: label }), resultCell(label, value)));
   }
+  diagram.innerHTML = drawDiagram(values, data.results);
   notes.textContent = data.notes.join("\n");
 }
 
@@ -149,6 +185,246 @@ function select(spec, button) {
   document.getElementById("study").textContent = `${spec.domain} › ${spec.title}`;
   buildForm();
   calculate();
+}
+
+// ---- Result cells: safety factors get a gauge, yes/no results a pass/fail badge ----
+const SAFETY = /safety factor|\bnf\b|\bnl\b/i;
+function resultCell(label, value) {
+  const td = el("td", { className: "v", textContent: value });
+  const n = Number(value);
+  if (SAFETY.test(label) && value !== "" && Number.isFinite(n)) {
+    const bar = el("i", { className: n < 1 ? "poor" : n < 1.5 ? "warn" : "good" });
+    bar.style.width = `${Math.max(0, Math.min(n / 3, 1)) * 100}%`;
+    td.append(el("div", { className: "gauge", title: "tick = 1.0 (failure); green from 1.5" }, bar, el("b")));
+  } else if (value === "yes" || value === "no") {
+    const good = (value === "yes") !== /buckles/i.test(label);
+    td.replaceChildren(el("span", { className: `badge ${good ? "good" : "poor"}`, textContent: value }));
+  }
+  return td;
+}
+
+// ---- Diagrams: SVG sketches drawn from the form values (v) and results (r) ----
+// Only numbers reach the SVG markup (Number()/toPrecision), never raw input text.
+const num = x => Number(x);
+const fmt3 = x => Number.isFinite(x) ? String(+x.toPrecision(3)) : "–";
+const finite = (...xs) => xs.every(Number.isFinite);
+const parseJSON = s => { try { return JSON.parse(s); } catch (e) { return null; } };
+const T = (x, y, s, cls = "t", anchor = "middle") =>
+  `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${s}</text>`;
+const ln = (x1, y1, x2, y2, cls = "line") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}"/>`;
+const svg = (w, h, body) => `<svg viewBox="0 0 ${w} ${h}" role="img">${body}</svg>`;
+
+function coil(x, y, len, w, turns, cls, horizontal = false) {
+  const n = Math.max(4, Math.min(80, Math.round(turns * 2))), pts = [];
+  for (let i = 0; i <= n; i++) {
+    const a = len * i / n, b = (i % 2 ? -w : w) / 2;
+    pts.push(horizontal ? `${(x + a).toFixed(1)},${(y + b).toFixed(1)}` : `${(x + b).toFixed(1)},${(y + a).toFixed(1)}`);
+  }
+  return `<polyline points="${pts.join(" ")}" class="spring ${cls}"/>`;
+}
+
+function gearShape(cx, cy, N, m, s, rot) {
+  const rp = m * N / 2 * s, ra = rp + m * s, rf = rp - 1.25 * m * s, p = Math.PI / N, pts = [];
+  for (let i = 0; i < N; i++) {
+    const a = rot + 2 * p * i;
+    for (const [rad, da] of [[rf, -0.5], [ra, -0.22], [ra, 0.22], [rf, 0.5]]) {
+      pts.push(`${(cx + rad * Math.cos(a + da * p)).toFixed(1)},${(cy + rad * Math.sin(a + da * p)).toFixed(1)}`);
+    }
+  }
+  return `<polygon points="${pts.join(" ")}" class="gear"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${rp}" class="dash"/><circle cx="${cx}" cy="${cy}" r="3" class="accfill"/>`;
+}
+
+// Haigh (mean vs alternating stress) diagram with the failure lines and the operating point
+function haigh(Sut, Sy, Se, mean, alt, highlight) {
+  if (!finite(Sut, Sy, Se, mean, alt) || Sut <= 0 || Sy <= 0 || Se <= 0) return "";
+  const xmax = Math.max(Sut, mean) * 1.05, ymax = Math.max(Se, Sy, alt) * 1.1;
+  const X = x => 45 + x / xmax * 335, Y = y => 215 - y / ymax * 195;
+  const curve = (x1, f) => Array.from({ length: 41 }, (_, i) => [x1 * i / 40, f(x1 * i / 40)]);
+  const lines = [
+    ["modified goodman", "Mod. Goodman", "#f59e0b", [[0, Se], [Sut, 0]]],
+    ["soderberg", "Soderberg", "#60a5fa", [[0, Se], [Sy, 0]]],
+    ["gerber", "Gerber", "#4ade80", curve(Sut, x => Se * (1 - (x / Sut) ** 2))],
+    ["asme-elliptic", "ASME elliptic", "#c084fc", curve(Sy, x => Se * Math.sqrt(Math.max(0, 1 - (x / Sy) ** 2)))],
+  ];
+  let body = ln(X(0), Y(0), X(xmax), Y(0)) + ln(X(0), Y(0), X(0), Y(ymax)) +
+    `<polyline points="${X(0)},${Y(Sy)} ${X(Sy)},${Y(0)}" class="dash"/>` +
+    T(X(xmax / 2), 247, "mean stress σm [MPa]") + T(8, 14, "alternating σa", "t", "start") +
+    T(X(Sut), 228, `Sut ${fmt3(Sut)}`) + T(X(Sy), 228, `Sy ${fmt3(Sy)}`) + T(41, Y(Se) + 4, fmt3(Se), "t", "end");
+  lines.forEach(([key, name, color, pts], i) => {
+    const on = !highlight || highlight === key;
+    body += `<polyline points="${pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(" ")}" fill="none" ` +
+      `stroke="${color}" stroke-width="${on ? 2.5 : 1.2}" opacity="${on ? 1 : 0.4}"/>` +
+      `<rect x="292" y="${12 + i * 15}" width="12" height="3" fill="${color}"/>` + T(308, 17 + i * 15, name, "t", "start");
+  });
+  body += T(308, 77, "Langer (yield)", "t", "start") + `<rect x="292" y="72" width="12" height="1" class="dash"/>`;
+  const t = Math.min(mean > 0 ? xmax / mean : Infinity, alt > 0 ? ymax / alt : Infinity);
+  if (Number.isFinite(t)) body += ln(X(0), Y(0), X(mean * t), Y(alt * t), "dash acc");
+  body += `<circle cx="${X(mean)}" cy="${Y(alt)}" r="5" fill="#fff"/>` + T(X(mean) + 8, Y(alt) - 8, "your point", "t ink", "start");
+  return svg(400, 254, body);
+}
+
+const DIAGRAMS = {
+  bolt(v) {
+    const d = num(v.diameter), L = num(v.length), Lt = Math.min(num(v.thread_length), L), p = num(v.pitch);
+    if (!finite(d, L, Lt, p) || d <= 0 || L <= 0 || p <= 0) return "";
+    const s = Math.min(320 / (L + 0.65 * d), 60 / (0.75 * d)), x0 = 60, cy = 85, h = 0.75 * d * s, r = d * s / 2;
+    const xh = x0 + 0.65 * d * s, xt = xh + (L - Lt) * s, xe = xh + L * s, step = Math.max(p * s, 3);
+    let threads = "";
+    for (let x = xt; x + step / 2 <= xe; x += step) threads += ln(x, cy - r, x + step / 2, cy + r);
+    return svg(400, 180,
+      `<rect x="${x0}" y="${cy - h}" width="${xh - x0}" height="${2 * h}" class="metal"/>` +
+      `<rect x="${xh}" y="${cy - r}" width="${xe - xh}" height="${2 * r}" class="metal2"/>` + threads +
+      T(x0 - 6, cy + 4, `⌀ ${fmt3(d)}`, "t ink", "end") +
+      ln(xt, cy - r - 8, xe, cy - r - 8, "dash acc") + T((xt + xe) / 2, cy - r - 13, `thread ${fmt3(Lt)} mm`, "t acc") +
+      ln(xh, cy + h + 12, xe, cy + h + 12, "dash") + T((xh + xe) / 2, cy + h + 26, `length L = ${fmt3(L)} mm`));
+  },
+  threaded_fastener(v, r) {
+    const d = num(v.diameter), L = num(v.length), layers = parseJSON(v.layers);
+    if (!Array.isArray(layers) || !finite(d, L) || d <= 0 || L <= 0) return "";
+    const s = 170 / (L + 1.5 * d), cx = 100, top = 20 + 0.65 * d * s, rb = d * s / 2, w = Math.min(3 * d * s, 85);
+    let y = top, body = `<rect x="${cx - 0.75 * d * s}" y="20" width="${1.5 * d * s}" height="${0.65 * d * s}" class="metal"/>`;
+    for (const layer of layers) {
+      const t = num(layer && layer[0]), E = num(layer && layer[1]), hgt = t * s;
+      if (!finite(t, E)) continue;
+      body += `<rect x="${cx - w}" y="${y}" width="${2 * w}" height="${hgt}" class="${E > 150000 ? "metal" : "metal2"}"/>` +
+        T(cx + w + 8, y + hgt / 2 + 4, `${fmt3(t)} mm, E ${fmt3(E / 1000)} GPa`, "t", "start");
+      y += hgt;
+    }
+    body += `<rect x="${cx - rb}" y="${top}" width="${2 * rb}" height="${L * s}" class="metal2"/>`;
+    if (v.nut) body += `<rect x="${cx - 0.75 * d * s}" y="${y}" width="${1.5 * d * s}" height="${0.8 * d * s}" class="metal"/>`;
+    const kb = r("Bolt stiffness kb"), km = r("Member stiffness km"), C = kb / (kb + km);
+    if (finite(C)) {
+      body += T(20, 252, `Joint constant C = ${fmt3(C)}: the bolt takes ${fmt3(C * 100)}% of the external load`, "t ink", "start") +
+        `<rect x="20" y="260" width="360" height="10" class="metal2"/><rect x="20" y="260" width="${360 * C}" height="10" class="accfill"/>` +
+        T(20, 284, "bolt", "t acc", "start") + T(380, 284, "clamped members", "t", "end");
+    }
+    return svg(400, 292, body);
+  },
+  bolt_pattern(v) {
+    const pts = parseJSON(v.locations), f = parseJSON(v.force_location), ax = parseJSON(v.axis), F = parseJSON(v.force);
+    if (!Array.isArray(pts) || !pts.length) return "";
+    const xy = p => [num(p && p[0]), num(p && p[1])];
+    const all = [...pts, ...(Array.isArray(f) ? [f] : []), ...(Array.isArray(ax) ? ax : [])].map(xy).filter(p => finite(...p));
+    if (!all.length) return "";
+    const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+    const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const s = Math.min(300 / ((Math.max(...xs) - Math.min(...xs)) || 1), 150 / ((Math.max(...ys) - Math.min(...ys)) || 1));
+    const X = x => 200 + (x - mx) * s, Y = y => 105 - (y - my) * s;
+    let body = "";
+    if (Array.isArray(ax) && ax.length === 2) {
+      const [a, b] = ax.map(xy);
+      if (finite(...a, ...b)) body += ln(X(a[0]), Y(a[1]), X(b[0]), Y(b[1]), "dash acc") + T(X(b[0]), Y(b[1]) - 8, "rotation axis", "t acc");
+    }
+    pts.map(xy).forEach(([x, y], i) => {
+      if (finite(x, y)) body += `<circle cx="${X(x)}" cy="${Y(y)}" r="10" class="metal"/>` + T(X(x), Y(y) + 4, i + 1, "t ink");
+    });
+    const [fx, fy] = xy(f);
+    if (finite(fx, fy)) {
+      const Fm = Array.isArray(F) ? Math.hypot(...F.map(num)) : NaN;
+      body += `<circle cx="${X(fx)}" cy="${Y(fy)}" r="8" fill="none" stroke="#f59e0b" stroke-width="2"/>` +
+        ln(X(fx) - 5, Y(fy) - 5, X(fx) + 5, Y(fy) + 5, "line ink") + ln(X(fx) - 5, Y(fy) + 5, X(fx) + 5, Y(fy) - 5, "line ink") +
+        T(X(fx) + 12, Y(fy) + 16, `F = ${fmt3(Fm)} N`, "t acc", "start");
+    }
+    return svg(400, 215, body + T(200, 208, "plan view: bolts (numbered), load F, rotation axis", "t"));
+  },
+  endurance_limit(v, r) {
+    const Se0 = num(v.unmodified_Se);
+    if (!finite(Se0) || Se0 <= 0) return "";
+    const bar = (i, label, value, cls) => {
+      const w = Math.max(0, value / Se0 * 220);
+      return `<rect x="110" y="${10 + i * 25}" width="${w}" height="15" class="${cls}"/>` +
+        T(104, 22 + i * 25, label, "t", "end") + T(116 + w, 22 + i * 25, `${fmt3(value)} MPa`, "t ink", "start");
+    };
+    let val = Se0, body = bar(0, "Se′ (test bar)", val, "metal2");
+    [["Ka", "Ka (surface)"], ["Kb", "Kb (size)"], ["Kc", "Kc (load)"], ["Kd", "Kd (temperature)"],
+     ["Ke", "Ke (reliability)"], ["Kf", "Kf (miscellaneous)"]].forEach(([k, label], i) => {
+      const f = r(label);
+      if (finite(f)) val *= f;
+      body += bar(i + 1, `× ${k} = ${fmt3(f)}`, val, "metal2");
+    });
+    return svg(400, 215, body + bar(7, "Se (your part)", r("Modified Se"), "accfill"));
+  },
+  fatigue_analysis: (v, r) => haigh(num(v.Sut), num(v.Sy), num(v.Se),
+    r("Mean equivalent stress"), r("Alternating equivalent stress"), null),
+  failure_criteria: v => haigh(num(v.Sut), num(v.Sy), num(v.Se), num(v.mean), num(v.alt), v.criterion),
+  single_gear(v) {
+    const N = Math.round(num(v.s_teeth_num)), m = num(v.s_modulus);
+    if (!finite(N, m) || N < 3 || N > 400 || m <= 0) return "";
+    return svg(400, 225, gearShape(200, 108, N, m, 95 / (m * N / 2 + m), -Math.PI / 2) +
+      T(200, 218, `${N} teeth · module ${fmt3(m)} mm · pitch diameter ${fmt3(m * N)} mm`, "t ink"));
+  },
+  transmission(v, r) {
+    const m = num(v.p_modulus), Np = Math.round(num(v.p_teeth_num)), Ng = Math.round(num(v.g_teeth_num));
+    if (!finite(m, Np, Ng) || Np < 3 || Ng < 3 || Np > 400 || Ng > 400 || m <= 0) return "";
+    const rp = m * Np / 2, rg = m * Ng / 2, s = Math.min(360 / (2 * rp + 2 * rg + 2 * m), 165 / (2 * (Math.max(rp, rg) + m)));
+    const x1 = 20 + (rp + m) * s, x2 = x1 + (rp + rg) * s, cy = 105;
+    let body = gearShape(x1, cy, Np, m, s, 0) + gearShape(x2, cy, Ng, m, s, Math.PI + Math.PI / Ng) +
+      T((x1 + x2) / 2, 14, `centre distance ${fmt3(r("Centre distance"))} mm · ratio ${fmt3(Ng / Np)}`, "t acc") +
+      T(x1, cy + (rp + m) * s + 14, `pinion ${Np} T`, "t ink") + T(x2, cy + (rg + m) * s + 14, `gear ${Ng} T`, "t ink");
+    const util = [["Bending", r("Bending stress (pinion)") / r("Allowed bending stress (pinion)")],
+                  ["Contact", r("Contact stress") / r("Allowed contact stress")]];
+    body += T(90 + 250 / 1.5, 220, "100% of allowed", "t", "middle");
+    util.forEach(([name, u], i) => {
+      if (!finite(u)) return;
+      const y = 228 + i * 22;
+      body += T(84, y + 10, `${name} ${fmt3(u * 100)}%`, "t ink", "end") +
+        `<rect x="90" y="${y}" width="250" height="12" class="metal2"/>` +
+        `<rect x="90" y="${y}" width="${Math.min(Math.max(u, 0), 1.5) / 1.5 * 250}" height="12" class="${u > 1 ? "badfill" : u > 0.85 ? "accfill" : "okfill"}"/>` +
+        ln(90 + 250 / 1.5, y - 3, 90 + 250 / 1.5, y + 15, "line ink");
+    });
+    return svg(400, 278, body);
+  },
+  compression_spring(v, r) {
+    const L0 = r("Free length L0"), Ls = r("Solid length Ls"), Na = r("Active coils Na");
+    const Lf = L0 - num(v.max_force) / num(v.spring_rate), D = num(v.spring_diameter);
+    if (!finite(L0, Ls, Lf, D, Na) || L0 <= 0) return "";
+    const s = 160 / Math.max(L0, D), base = 195, w = Math.min(D * s, 70), turns = Na + 2, bottoms = Lf < Ls;
+    const one = (x, len, label, cls) => {
+      const h = Math.max(len, 0) * s;
+      return coil(x, base - h, h, w, turns, cls) + ln(x - w / 2 - 8, base - h, x + w / 2 + 8, base - h, "plate") +
+        T(x, base - h - 8, `${fmt3(len)} mm`, `t ${cls === "muted" ? "" : cls}`) + T(x, 214, label, "t ink");
+    };
+    return svg(400, 235, ln(10, base, 390, base, "ground") + one(70, L0, "free  L0", "") +
+      one(200, Lf, bottoms ? "at Fmax: bottoms out!" : "at Fmax", bottoms ? "bad" : "acc") +
+      one(330, Ls, "solid  Ls", "muted") + T(200, 230, `${fmt3(Na)} active coils · ⌀ ${fmt3(D)} mm`, "t"));
+  },
+  extension_spring(v, r) {
+    const L0 = r("Free length L0"), Nb = r("Body coils"), D = num(v.spring_diameter);
+    const Lf = L0 + (num(v.max_force) - num(v.initial_tension)) / num(v.spring_rate);
+    if (!finite(L0, Lf, D, Nb) || L0 <= 0 || Lf <= 0) return "";
+    const s = 290 / Math.max(L0, Lf), w = Math.min(D * s, 36);
+    const row = (y, len, label, cls) =>
+      `<circle cx="${50}" cy="${y}" r="${w / 2}" class="spring ${cls}"/>` +
+      coil(50 + w / 2, y, len * s - w, w, Nb, cls, true) +
+      `<circle cx="${50 + len * s}" cy="${y}" r="${w / 2}" class="spring ${cls}"/>` +
+      T(50 + len * s / 2, y + w / 2 + 18, `${label}: ${fmt3(len)} mm`, "t ink");
+    return svg(400, 200, row(55, L0, "free length L0", "") + row(140, Lf, "stretched at Fmax", "acc"));
+  },
+  torsion_spring(v) {
+    const D = num(v.spring_diameter), l1 = num(v.leg1), l2 = num(v.leg2), th = num(v.max_moment) / num(v.spring_rate);
+    if (!finite(D, l1, l2, th) || D <= 0) return "";
+    const s = 90 / (D / 2 + Math.max(l1, l2, 1)), cx = 200, cy = 112, rr = D / 2 * s, a2 = -0.35;
+    const end = (ang, len) => [cx + (rr + len * s) * Math.cos(ang), cy + (rr + len * s) * Math.sin(ang)];
+    const leg = (ang, len, cls) => { const [x, y] = end(ang, len); return ln(cx + rr * Math.cos(ang), cy + rr * Math.sin(ang), x, y, `spring ${cls}`); };
+    const ra = rr + 0.6 * l2 * s, [ax1, ay1] = [cx + ra * Math.cos(a2), cy + ra * Math.sin(a2)];
+    const [ax2, ay2] = [cx + ra * Math.cos(a2 - th), cy + ra * Math.sin(a2 - th)];
+    return svg(400, 235, `<circle cx="${cx}" cy="${cy}" r="${rr}" class="spring"/>` +
+      leg(Math.PI, l1, "") + leg(a2, l2, "muted") + leg(a2 - th, l2, "acc") +
+      `<path d="M ${ax1} ${ay1} A ${ra} ${ra} 0 ${th > Math.PI ? 1 : 0} 0 ${ax2} ${ay2}" class="dash acc"/>` +
+      T(cx, 228, `legs turn θ = ${fmt3(th * 180 / Math.PI)}° at the max moment (grey: free, orange: loaded)`, "t ink"));
+  },
+};
+
+function drawDiagram(values, results) {
+  const draw = DIAGRAMS[current.id];
+  const r = label => parseFloat((results.find(x => x[0] === label) || [])[1]);
+  try {
+    return draw ? draw(values, r) : "";
+  } catch (e) {  // a sketch must never break the results
+    console.warn("diagram failed", e);
+    return "";
+  }
 }
 
 // Local server: calls the Python API. GitHub Pages build: window.calcReady runs Python in the browser.

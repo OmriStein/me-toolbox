@@ -74,8 +74,7 @@ BOLT_INPUTS = [num('diameter', 'Nominal diameter d', 16, 'mm'), num('pitch', 'Th
     num('reused', 'Reused joint (1 = yes, 0 = no)', 0),
     num('preload', 'Preload to convert to torque', 30000, 'N'),
     num('thread_friction', 'Thread friction coefficient', 0.15),
-    num('collar_friction', 'Collar friction coefficient', 0.15),
-    num('torque', 'Torque to convert to preload', 50, 'N·m')])
+    num('collar_friction', 'Collar friction coefficient', 0.15)])
 def bolt(v):
     b = make_bolt(v)
     return [['Height', b.height], ['Minor diameter', b.minor_diameter],
@@ -84,8 +83,7 @@ def bolt(v):
             ['Minor area', b.minor_area], ['Proof load', b.proof_load],
             ['Estimated preload', b.estimate_preload(bool(v['reused']))],
             ['Torque for preload', b.preload2torque(v['preload'], v['thread_friction'],
-                                                   v['collar_friction'])],
-            ['Preload from torque', b.torque2preload(v['torque'])]]
+                                                   v['collar_friction'])]]
 
 
 @calculator('Fasteners', 'Threaded fastener: stiffness and load sharing', BOLT_INPUTS + [
@@ -216,7 +214,7 @@ def gear_outputs(g):
     return [['Pitch diameter', g.pitch_diameter], ['Tangent velocity', g.tangent_velocity],
             ['Kv (dynamic)', g.Kv], ['Ks (size)', g.Ks], ['KH (load distribution)', g.KH],
             ['St (bending strength)', g.St], ['Sc (contact strength)', g.Sc],
-            ['ZR (surface finish)', g.ZR], ['YN (bending life)', g.YN], ['ZN (contact life)', g.ZN]]
+            ['ZR (surface finish)', g.ZR]]  # YN/ZN need a mating gear: shown in the gear pair
 
 
 @calculator('Gears', 'Single gear (AGMA)', [
@@ -252,6 +250,7 @@ def transmission(v):
             ['Min width for bending', t.minimum_width_for_bending(pinion)],
             ['Min width for contact', t.minimum_width_for_contact(pinion)],
             ['Life (pinion)', t.life_expectency(pinion)], ['Min hardness (pinion)', t.minimal_hardness(pinion)],
+            ['YN (pinion bending life)', pinion.YN], ['ZN (pinion contact life)', pinion.ZN],
             ['Ko (overload)', t.Ko], ['Yz (ratio)', t.Yz], ['ZE (elastic)', t.ZE],
             ['Undercut check', t.check_undercut()]]
 
@@ -329,7 +328,7 @@ def torsion_spring(v):
     return [['Loaded diameter', s.loaded_diameter], ['Clearance', s.clearance],
             ['Free length', s.free_length], ['Active coils', s.active_coils],
             ['Max stress', s.max_stress], ['Max angular deflection', s.max_angular_deflection],
-            ['Weight', s.weight], ['Natural frequency', s.natural_frequency],
+            ['Weight', s.weight],
             ['Static safety factor', s.static_analysis()], ['Fatigue result', fat],
             ['Design checks pass', s.check_design()]]
 

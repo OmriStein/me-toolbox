@@ -31,9 +31,10 @@ def main():
             page.wait_for_timeout(3000)  # let the calculation finish
             error = page.locator('#error').inner_text().strip()
             rows = page.locator('#results tr').count()
-            status = 'ERROR' if error else 'ok'
-            failures += bool(error) or rows == 0
-            print(f'{status:5} {rows:3} rows  {title}  {error}', flush=True)
+            drawn = page.locator('#diagram svg').count()
+            status = 'ERROR' if error or not rows or not drawn else 'ok'
+            failures += status == 'ERROR'
+            print(f'{status:5} {rows:3} rows  diagram={bool(drawn)}  {title}  {error}', flush=True)
         browser.close()
     print(f'{failures} calculators failed', flush=True)
     sys.exit(1 if failures else 0)
