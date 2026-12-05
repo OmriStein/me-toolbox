@@ -4,6 +4,7 @@ Run by .github/workflows/check-pages.yml (GitHub's runners can reach the Pyodide
 python scripts/check_pages.py [url]
 """
 import sys
+import time
 
 from playwright.sync_api import sync_playwright
 
@@ -18,9 +19,13 @@ def main():
         page.on('console', lambda m: print(f'console.{m.type}: {m.text}', flush=True))
         page.on('pageerror', lambda e: print(f'pageerror: {e}', flush=True))
         page.on('requestfailed', lambda r: print(f'request failed: {r.url} {r.failure}', flush=True))
+        start = time.time()
         page.goto(URL)
         try:
             page.wait_for_selector('#tree button', timeout=120_000)
+            print(f'forms shown after {time.time() - start:.1f} s', flush=True)
+            page.wait_for_selector('#results td.v', timeout=120_000)
+            print(f'first result after {time.time() - start:.1f} s', flush=True)
         except Exception:  # show what the page says instead of a bare timeout
             print('title:', page.locator('#title').inner_text(), flush=True)
             print('error box:', page.locator('#error').inner_text(), flush=True)

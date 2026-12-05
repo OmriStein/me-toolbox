@@ -197,6 +197,8 @@ async function calculate() {
     values = readForm();
   } catch (e) { return; }
   let data;
+  if (starting) document.getElementById("results").replaceChildren(el("tr", {}, el("td", { className: "hint",
+    textContent: "Starting Python in your browser… the first visit takes a few seconds, later visits are faster." })));
   try {
     data = await runCalc(current.id, values);
   } catch (e) {  // e.g. Python failed to run in the browser: show it instead of going silent
@@ -715,9 +717,11 @@ document.getElementById("s-go").onclick = async () => {
 };
 
 // Local server: calls the Python API. GitHub Pages build: window.calcReady runs Python in the browser.
-let backend = null;
+const pages = !!window.calcReady;
+let starting = pages;  // Python still loading in the browser
+if (pages) window.calcReady.then(() => { starting = false; }, () => { starting = false; });
 async function runCalc(id, values) {
-  if (backend) return backend.run(id, values);
+  if (pages) return (await window.calcReady).run(id, values);
   const res = await fetch(`/api/calculators/${id}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values)
   });
@@ -726,8 +730,7 @@ async function runCalc(id, values) {
 
 async function init() {
   try {
-    backend = window.calcReady ? await window.calcReady : null;
-    specs = backend ? backend.specs : await (await fetch("/api/calculators")).json();
+    specs = pages ? await window.calcSpecs : await (await fetch("/api/calculators")).json();
   } catch (e) {
     document.getElementById("title").textContent = "Could not start the calculators";
     document.getElementById("error").replaceChildren(el("div", { className: "error", textContent: String(e) }));

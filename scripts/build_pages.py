@@ -10,16 +10,20 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC, DOCS = ROOT / 'me_toolbox', ROOT / 'docs'
 PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js'
 
+import sys
+sys.path.insert(0, str(ROOT))
+from me_toolbox.web.calculators import spec_list  # noqa: E402
+
+# One file with the whole library (one request instead of one per file) and the form specs,
+# so the page can draw its forms before Python has started.
 shutil.rmtree(DOCS / 'me_toolbox', ignore_errors=True)
-files = []
-for path in SRC.rglob('*'):
-    rel = path.relative_to(SRC).as_posix()
+bundle = {}
+for path in sorted(SRC.rglob('*')):
     if path.suffix in ('.py', '.csv') and '__pycache__' not in path.parts and not path.name.startswith('test_'):
-        out = DOCS / 'me_toolbox' / rel
-        out.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(path, out)
-        files.append(rel)
-(DOCS / 'me_toolbox' / 'files.json').write_text(json.dumps(sorted(files)))
+        bundle[path.relative_to(SRC).as_posix()] = path.read_text(encoding='utf-8')
+(DOCS / 'me_toolbox.json').write_text(json.dumps(bundle), encoding='utf-8')
+(DOCS / 'specs.json').write_text(json.dumps(spec_list()), encoding='utf-8')
+files = list(bundle)
 
 # the page is the same as the local one, plus the Pyodide loader and backend
 html = (SRC / 'web' / 'index.html').read_text(encoding='utf-8')
