@@ -32,6 +32,7 @@
   input[type=checkbox] { width:auto; justify-self:start; }
   textarea { font-family: Consolas, monospace; font-size:12px; min-height:60px; resize:vertical; }
   .unit { color:var(--muted); margin-left:6px; font-size:12px; }
+  [hidden] { display:none !important; }
   .row { display:flex; align-items:center; gap:6px; }
   aside { background:var(--panel); border-left:1px solid var(--line); overflow:auto; padding:16px; }
   aside h4 { margin:0 0 10px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
@@ -132,14 +133,20 @@ function readForm() {
 function buildForm() {
   const form = document.getElementById("form");
   form.replaceChildren();
+  const shown = [];  // inputs that only apply to one choice, e.g. grid vs bolt circle
   for (const f of current.inputs) {
     const label = el("label", {}, f.label, f.unit ? el("small", { textContent: f.unit }) : "");
     const input = fieldInput(f);
     input.addEventListener("input", schedule);
     input.addEventListener("change", schedule);
     const wrap = f.type === "bool" || f.type === "json" ? el("div", { className: "row" }, input) : input;
+    if (f.when) shown.push([f.when, label, wrap]);
     form.append(label, wrap);
   }
+  const toggle = () => shown.forEach(([[name, value], ...nodes]) =>
+    nodes.forEach(n => n.hidden = form.querySelector(`[name="${name}"]`).value !== value));
+  form.addEventListener("change", toggle);
+  toggle();
 }
 
 function schedule() {
@@ -301,32 +308,32 @@ const DIAGRAMS = {
     }
     return svg(400, 292, body);
   },
-  bolt_pattern(v) {
-    const pts = parseJSON(v.locations), f = parseJSON(v.force_location), ax = parseJSON(v.axis), F = parseJSON(v.force);
-    if (!Array.isArray(pts) || !pts.length) return "";
-    const xy = p => [num(p && p[0]), num(p && p[1])];
-    const all = [...pts, ...(Array.isArray(f) ? [f] : []), ...(Array.isArray(ax) ? ax : [])].map(xy).filter(p => finite(...p));
-    if (!all.length) return "";
+  bolt_pattern(v, r, results) {
+    const pairs = label => [...String((results.find(x => x[0] === label) || [])[1] || "")
+      .matchAll(/\(([^,]+), ([^)]+)\)/g)].map(m => [num(m[1]), num(m[2])]).filter(p => finite(...p));
+    const pts = pairs("Bolt positions (x, y) [mm]"), ax = pairs("Tipping axis [mm]");
+    const f = [num(v.force_x), num(v.force_y)], F = [v.Fx, v.Fy, v.Fz].map(num);
+    if (!pts.length) return "";
+    const all = [...pts, ...ax, ...(finite(...f) ? [f] : [])];
     const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
     const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
     const s = Math.min(300 / ((Math.max(...xs) - Math.min(...xs)) || 1), 150 / ((Math.max(...ys) - Math.min(...ys)) || 1));
     const X = x => 200 + (x - mx) * s, Y = y => 105 - (y - my) * s;
     let body = "";
-    if (Array.isArray(ax) && ax.length === 2) {
-      const [a, b] = ax.map(xy);
-      if (finite(...a, ...b)) body += ln(X(a[0]), Y(a[1]), X(b[0]), Y(b[1]), "dash acc") + T(X(b[0]), Y(b[1]) - 8, "rotation axis", "t acc");
+    if (ax.length === 2) {
+      const [a, b] = ax;
+      body += ln(X(a[0]), Y(a[1]), X(b[0]), Y(b[1]), "dash acc") + T(X(b[0]), Y(b[1]) - 8, "tipping axis", "t acc");
     }
-    pts.map(xy).forEach(([x, y], i) => {
-      if (finite(x, y)) body += `<circle cx="${X(x)}" cy="${Y(y)}" r="10" class="metal"/>` + T(X(x), Y(y) + 4, i + 1, "t ink");
+    pts.forEach(([x, y], i) => {
+      body += `<circle cx="${X(x)}" cy="${Y(y)}" r="10" class="metal"/>` + T(X(x), Y(y) + 4, i + 1, "t ink");
     });
-    const [fx, fy] = xy(f);
-    if (finite(fx, fy)) {
-      const Fm = Array.isArray(F) ? Math.hypot(...F.map(num)) : NaN;
+    if (finite(...f)) {
+      const [fx, fy] = f, Fm = Math.hypot(...F);
       body += `<circle cx="${X(fx)}" cy="${Y(fy)}" r="8" fill="none" stroke="#f59e0b" stroke-width="2"/>` +
         ln(X(fx) - 5, Y(fy) - 5, X(fx) + 5, Y(fy) + 5, "line ink") + ln(X(fx) - 5, Y(fy) + 5, X(fx) + 5, Y(fy) - 5, "line ink") +
         T(X(fx) + 12, Y(fy) + 16, `F = ${fmt3(Fm)} N`, "t acc", "start");
     }
-    return svg(400, 215, body + T(200, 208, "plan view: bolts (numbered), load F, rotation axis", "t"));
+    return svg(400, 215, body + T(200, 208, "plan view: bolts (numbered), load F, tipping axis", "t"));
   },
   endurance_limit(v, r) {
     const Se0 = num(v.unmodified_Se);
@@ -420,7 +427,7 @@ function drawDiagram(values, results) {
   const draw = DIAGRAMS[current.id];
   const r = label => parseFloat((results.find(x => x[0] === label) || [])[1]);
   try {
-    return draw ? draw(values, r) : "";
+    return draw ? draw(values, r, results) : "";
   } catch (e) {  // a sketch must never break the results
     console.warn("diagram failed", e);
     return "";

@@ -67,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
             with contextlib.redirect_stdout(notes):  # library prints warnings and notes
                 results = run(calc_id, values)
             self._json(200, {'results': [[label, fmt(value)] for label, value in results],
-                             'notes': [line for line in notes.getvalue().splitlines() if line]})
+                             'notes': list(dict.fromkeys(line for line in notes.getvalue().splitlines() if line))})
         except Exception as err:  # bad input, out-of-range data or a library error
             self._json(400, {'error': f'{type(err).__name__}: {err}'})
 

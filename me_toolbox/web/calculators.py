@@ -5,6 +5,7 @@ builds the library objects and returns [label, value] result pairs. Nested objec
 gears) use prefixed inputs ('p_' pinion, 'g_' gear, 'bolt_' bolt) or JSON for lists.
 """
 import json
+import math
 
 from me_toolbox.fasteners import Bolt, BoltPattern, ThreadedFastener
 from me_toolbox.fatigue import EnduranceLimit, FailureCriteria, FatigueAnalysis
@@ -24,8 +25,9 @@ GRADES = ['4.6', '4.8', '5.8', '8.8', '9.8', '10.9', '12.9']
 END_TYPES = ['plain', 'plain and ground', 'squared or closed', 'squared and ground']
 
 
-def num(name, label, default, unit=''):
-    return {'name': name, 'label': label, 'type': 'number', 'default': default, 'unit': unit}
+def num(name, label, default, unit='', when=None):
+    """when=[field, value]: the page shows this input only while that field has that value."""
+    return {'name': name, 'label': label, 'type': 'number', 'default': default, 'unit': unit, 'when': when}
 
 
 def choice(name, label, default, options):
@@ -57,12 +59,6 @@ def make_bolt(v, p=''):
     Sp, Sut, Sy = Bolt.get_strength_prop(v[p + 'diameter'], v[p + 'grade'])
     return Bolt(v[p + 'diameter'], v[p + 'pitch'], v[p + 'length'], v[p + 'thread_length'],
                 Sy, Sut, Sp, v[p + 'E'])
-
-
-def make_fastener(item):
-    """A threaded fastener from a JSON dict (used inside lists)."""
-    bolt = make_bolt(item)
-    return ThreadedFastener(bolt, item['layers'], item['nut'], item.get('preload'))
 
 
 BOLT_INPUTS = [num('diameter', 'Nominal diameter d', 16, 'mm'), num('pitch', 'Thread pitch', 2, 'mm'),
@@ -102,25 +98,67 @@ def threaded_fastener(v):
             ['Safety factors', fo]]
 
 
+AXES = ['horizontal through centre', 'vertical through centre', 'bottom bolt row', 'left bolt column']
+
+
+def pattern_points(v):
+    """Bolt (x, y) positions centred on (0, 0): a rows x columns grid or a bolt circle."""
+    if v['pattern'] == 'bolt circle':
+        n, R = int(v['count']), v['circle_diameter'] / 2
+        return [[round(R * math.cos(2 * math.pi * i / n), 9) + 0.0, round(R * math.sin(2 * math.pi * i / n), 9) + 0.0]
+                for i in range(n)]
+    rows, cols = int(v['rows']), int(v['columns'])
+    return [[(c - (cols - 1) / 2) * v['x_spacing'], (r - (rows - 1) / 2) * v['y_spacing']]
+            for r in range(rows) for c in range(cols)]
+
+
+def pattern_axis(points, which):
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    w, h = (x1 - x0) or 1, (y1 - y0) or 1  # a single row or column still needs a line
+    return {AXES[0]: [[x0, 0], [x0 + w, 0]], AXES[1]: [[0, y0], [0, y0 + h]],
+            AXES[2]: [[x0, y0], [x0 + w, y0]], AXES[3]: [[x0, y0], [x0, y0 + h]]}[which]
+
+
+def xy_text(points):
+    return '  '.join(f'({x:.4g}, {y:.4g})' for x, y in points)
+
+
 @calculator('Fasteners', 'Bolt pattern: shear and load on a group of bolts', [
-    js('fasteners', 'Fasteners: list of {diameter, pitch, length, thread_length, grade, E, layers, nut}',
-       [{'diameter': 16, 'pitch': 2, 'length': 50, 'thread_length': 38, 'grade': '8.8',
-         'E': 207000, 'layers': [[20, 200000]], 'nut': True}] * 4),
-    js('locations', 'Bolt locations [[x, y, z], ...] [mm]', [[0, 0, 0], [60, 0, 0], [60, 40, 0], [0, 40, 0]]),
-    js('force', 'External force [Fx, Fy, Fz] [N]', [0, 0, 5000]),
-    js('force_location', 'Force location [x, y, z] [mm]', [30, 20, 0]),
-    js('axis', 'Axis of rotation: two in-plane points [[x,y],[x,y]]', [[0, 20], [60, 20]]),
-    choice('shear_location', 'Shear location', 'shank', ['shank', 'thread'])])
+    choice('pattern', 'Pattern', 'grid', ['grid', 'bolt circle']),
+    num('rows', 'Rows', 2, when=['pattern', 'grid']), num('columns', 'Columns', 2, when=['pattern', 'grid']),
+    num('x_spacing', 'Spacing along x', 60, 'mm', when=['pattern', 'grid']),
+    num('y_spacing', 'Spacing along y', 40, 'mm', when=['pattern', 'grid']),
+    num('count', 'Number of bolts', 6, when=['pattern', 'bolt circle']),
+    num('circle_diameter', 'Bolt circle diameter', 100, 'mm', when=['pattern', 'bolt circle']),
+    *BOLT_INPUTS,
+    num('thickness', 'Clamped thickness', 20, 'mm'), num('member_E', 'Clamped part E', 200000, 'MPa'),
+    flag('nut', 'Nut used', True),
+    num('Fx', 'Force Fx (in plane)', 0, 'N'), num('Fy', 'Force Fy (in plane)', 0, 'N'),
+    num('Fz', 'Force Fz (pulls bolts out)', 5000, 'N'),
+    num('force_x', 'Force position x from pattern centre', 0, 'mm'),
+    num('force_y', 'Force position y from pattern centre', 0, 'mm'),
+    choice('axis', 'Tipping axis', AXES[0], AXES),
+    choice('shear_location', 'Shear plane through', 'shank', ['shank', 'thread'])])
 def bolt_pattern(v):
     # shortcut: fatigue_safety_factor is left out, BoltPattern.variable_loading_stresses sets a
     # scalar force that bolt_load cannot index, upgrade when that library bug is fixed
-    fasteners = [make_fastener(item) for item in v['fasteners']]
-    bp = BoltPattern(fasteners, v['locations'], v['force'], v['force_location'], v['axis'],
-                     v['shear_location'])
+    points = pattern_points(v)
+    if len(points) < 2:
+        raise ValueError('A bolt pattern needs at least 2 bolts')
+    axis = pattern_axis(points, v['axis'])
+    (ax, ay), (bx, by) = axis
+    if all(abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) < 1e-9 for x, y in points):
+        raise ValueError('All bolts lie on the tipping axis, choose another axis')
+    fasteners = [ThreadedFastener(make_bolt(v), [[v['thickness'], v['member_E']]], v['nut'])
+                 for _ in points]
+    bp = BoltPattern(fasteners, [[x, y, 0] for x, y in points], [v['Fx'], v['Fy'], v['Fz']],
+                     [v['force_x'], v['force_y'], 0], axis, v['shear_location'])
     return [['Load safety factor', bp.load_safety_factor()],
             ['Separation safety factor', bp.separation_safety_factor()],
             ['Proof safety factor', bp.proof_safety_factor()],
-            ['Total shear force', bp.total_shear_force], ['Bolt load', bp.bolt_load]]
+            ['Total shear force', bp.total_shear_force], ['Bolt load', bp.bolt_load],
+            ['Bolt positions (x, y) [mm]', xy_text(points)], ['Tipping axis [mm]', xy_text(axis)]]
 
 
 @calculator('Fatigue', 'Endurance limit with Marin factors', [

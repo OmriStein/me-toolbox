@@ -19,4 +19,4 @@ def run_calc(calc_id, values_json):
     except Exception as err:  # same error text as the local server
         return json.dumps({'ok': False, 'error': f'{type(err).__name__}: {err}'})
     return json.dumps({'ok': True, 'results': [[label, fmt(value)] for label, value in results],
-                       'notes': [line for line in notes.getvalue().splitlines() if line]})
+                       'notes': list(dict.fromkeys(line for line in notes.getvalue().splitlines() if line))})
