@@ -180,15 +180,16 @@ class BoltPattern:
         edge_vector = edge_p2 - edge_p1
         perpendicular_edge_vector = [-edge_vector[1], edge_vector[0]]
         edge_direction = perpendicular_edge_vector / norm(perpendicular_edge_vector)
-        distance_from_edge = [cross(edge_vector, p0[:-1] - edge_p1) / norm(edge_vector) *
-                              edge_direction for p0 in array(self.fasteners_locations)]
+        # z of the 2D cross product, written out: numpy 2 dropped np.cross for 2D vectors
+        distance_from_edge = [(edge_vector[0] * (p0[1] - edge_p1[1]) - edge_vector[1] * (p0[0] - edge_p1[0]))
+                              / norm(edge_vector) * edge_direction for p0 in array(self.fasteners_locations)]
 
         # edge = array(self.axis_of_rotation)
         # edge_direction = edge / norm(edge)
         # distance_from_edge = [edge + dot(r, edge_direction) * edge_direction for r in
         #                             array(self.fasteners_locations)]
 
-        force_times_stiffness = [cross(moment_around_H, distance_from_edge[i]) * j for i, j in
+        force_times_stiffness = [cross(moment_around_H, [*distance_from_edge[i], 0]) * j for i, j in
                                  enumerate(self.total_stiffness)]
 
         b = 0
