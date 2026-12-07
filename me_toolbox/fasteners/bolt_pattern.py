@@ -121,6 +121,8 @@ class BoltPattern:
         for i, j in enumerate(self.bolt_shear_area):
             b += j * norm(rGi[i]) ** 2
 
+        if b == 0:  # every bolt sits on G (a single bolt): no lever arm, so no torque shear
+            return [a * 0 for a in force_times_area]
         return [a / b for a in force_times_area]
 
     @property

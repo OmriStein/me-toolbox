@@ -324,3 +324,23 @@ class TestBoltPattern(TestCase):
         endurance_limits = self._build_endurance_limits()
         # just make sure the verbose print branch runs without error
         self.pattern.fatigue_safety_factor(endurance_limits, Fmin, Fmax, verbose=True)
+
+    # ---- single bolt ----------------------------------------------------
+
+    def test_single_bolt_concentric_matches_threaded_fastener(self):
+        """One bolt pulled along its axis is the plain ThreadedFastener case."""
+        P = 10000
+        pattern = BoltPattern([self.M10_fastener], [[0, 0, 0]], [0, 0, P], [0, 0, 0],
+                              [[-20, -20], [20, -20]], 'shank')
+        sf = self.M10_fastener.safety_factors(P)
+        self.assertAlmostEqual(pattern.separation_safety_factor(), sf['n0'])
+        self.assertAlmostEqual(pattern.load_safety_factor(), sf['nL'])
+        self.assertAlmostEqual(pattern.proof_safety_factor(), sf['np'])
+
+    def test_single_bolt_carries_all_shear_and_no_torque_shear(self):
+        # an offset in-plane force has no other bolt to lever against: no 0/0, no torque shear
+        pattern = BoltPattern([self.M10_fastener], [[0, 0, 0]], [0, -8500, 0], [30, 0, 100],
+                              [[-20, -20], [20, -20]], 'shank')
+        assert_allclose(pattern.torque_shear_force, [[0, 0, 0]])
+        assert_allclose(pattern.total_shear_force, [[0, -8500, 0]])
+        self.assertFalse(np.isnan(pattern.proof_safety_factor()))
