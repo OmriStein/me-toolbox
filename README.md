@@ -6,16 +6,6 @@ This library contains fatigue, gears, springs and fasteners analysis tools.<br>
 I made this library for my own personal use<br>
 **Use at your own discretion.**
 
-
-## Installation
-
-Use the package manager [pip](https://pip.pypa.io/en/stable/) to install me-toolbox.
-```bash
- pip install me-toolbox 
-```
-<!--
---->
-
 ## Usage
 
 ```python
