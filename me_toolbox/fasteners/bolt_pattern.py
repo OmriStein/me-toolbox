@@ -182,7 +182,8 @@ class BoltPattern:
         edge_vector = edge_p2 - edge_p1
         perpendicular_edge_vector = [-edge_vector[1], edge_vector[0]]
         edge_direction = perpendicular_edge_vector / norm(perpendicular_edge_vector)
-        # z of the 2D cross product, written out: numpy 2 dropped np.cross for 2D vectors
+        # numpy 2 refuses np.cross on 2D vectors; numpy 1 returned the z component, written out here
+        # (signed distance from the edge times the edge length)
         distance_from_edge = [(edge_vector[0] * (p0[1] - edge_p1[1]) - edge_vector[1] * (p0[0] - edge_p1[0]))
                               / norm(edge_vector) * edge_direction for p0 in array(self.fasteners_locations)]
 
@@ -191,6 +192,7 @@ class BoltPattern:
         # distance_from_edge = [edge + dot(r, edge_direction) * edge_direction for r in
         #                             array(self.fasteners_locations)]
 
+        # numpy 2 refuses cross(3D, 2D); numpy 1 took the missing z as 0, so append it explicitly
         force_times_stiffness = [cross(moment_around_H, [*distance_from_edge[i], 0]) * j for i, j in
                                  enumerate(self.total_stiffness)]
 
