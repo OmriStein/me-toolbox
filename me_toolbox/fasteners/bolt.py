@@ -32,7 +32,7 @@ class Bolt:
         :param float diameter: Nominal diameter
         :param float pitch: Thread's pitch
         :param float length: Bolt's length
-        :param float thread_length: Bolt's length
+        :param float thread_length: Length of the threaded part (Shigley: L_T = 2d + 6 for L <= 125 mm)
         :param float yield_strength: Bolt's yield strength
         :param float tensile_strength: Bolt's tensile strength
         :param float proof_strength: Bolt's proof strength (if unknown use 85% of yield strength)
