@@ -26,7 +26,7 @@ class TestThreadedFastener(TestCase):
         grade = '12.9'
         E = 207e3
 
-        Sp, Sut, Sy = Bolt.get_strength_prop(diameter, grade)
+        Sy, Sut, Sp = Bolt.get_strength_prop(diameter, grade)
 
         self.bolt = Bolt(diameter, pitch, length, threaded_length, Sy, Sut, Sp, E)
 

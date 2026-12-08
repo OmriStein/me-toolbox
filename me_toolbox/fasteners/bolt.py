@@ -149,9 +149,12 @@ class Bolt:
             of the bolt in accordance with its grade
             :param float diameter: Bolt's diameter
             :param string grade: Bolt's grade or class
-            options: ['4.6', '4.8', '5.8', '8.8', '9.8', '10.9', '12.9']
+            options: ['4.6', '4.8', '5.8', '8.8', '9.8', '10.9', '12.9'] (ISO 898-1, Shigley
+            table 8-11) and austenitic stainless ['A2-50', 'A2-70', 'A2-80', 'A4-50', 'A4-70',
+            'A4-80'] (ISO 3506-1). ISO 3506-1 gives no proof strength, so the 0.2% proof
+            stress Rp0.2 is used as both Sp and Sy for stainless grades.
 
-            :returns: Proof-Strength, Ultimate-tensile-strength, Yield-strength
+            :returns: Yield-strength, Ultimate-tensile-strength, Proof-Strength
             :rtype: list
             """
         grade_prop = namedtuple('Grade', ['low', 'high', 'Sp', 'Sut', 'Sy'])
@@ -161,7 +164,13 @@ class Bolt:
                       '8.8': grade_prop(16, 36, 600, 830, 660),
                       '9.8': grade_prop(1.6, 16, 650, 900, 720),
                       '10.9': grade_prop(5, 36, 830, 1040, 940),
-                      '12.9': grade_prop(1.6, 36, 970, 1220, 1100)}
+                      '12.9': grade_prop(1.6, 36, 970, 1220, 1100),
+                      'A2-50': grade_prop(1.6, 39, 210, 500, 210),
+                      'A2-70': grade_prop(1.6, 24, 450, 700, 450),
+                      'A2-80': grade_prop(1.6, 24, 600, 800, 600),
+                      'A4-50': grade_prop(1.6, 39, 210, 500, 210),
+                      'A4-70': grade_prop(1.6, 24, 450, 700, 450),
+                      'A4-80': grade_prop(1.6, 24, 600, 800, 600)}
         if not isinstance(grade, str):
             raise KeyError(f"The grade should be a string")
         if diameter < grade_list[grade].low or diameter > grade_list[grade].high:

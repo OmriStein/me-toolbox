@@ -14,7 +14,7 @@ class TestBolt(TestCase):
         grade = '12.9'
         E = 207e3
 
-        Sp, Sut, Sy = Bolt.get_strength_prop(diameter, grade)
+        Sy, Sut, Sp = Bolt.get_strength_prop(diameter, grade)
         self.bolt = Bolt(diameter, pitch, length, thread_length, Sy, Sut, Sp, E)
 
     def test_height(self):
@@ -55,3 +55,10 @@ class TestBolt(TestCase):
 
     def test_minor_area(self):
         self.assertAlmostEqual(self.bolt.minor_area, 52.29231784971083)
+
+    def test_stainless_strength_prop(self):
+        # ISO 3506-1: Rp0.2 doubles as proof strength, classes 70/80 only up to M24
+        self.assertEqual(Bolt.get_strength_prop(12, 'A4-70'), [450, 700, 450])
+        self.assertEqual(Bolt.get_strength_prop(36, 'A2-50'), [210, 500, 210])
+        with self.assertRaises(Exception):
+            Bolt.get_strength_prop(30, 'A2-80')
