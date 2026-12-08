@@ -11,8 +11,8 @@ class HelicalGear(SpurGear):
     """A gear object that contains all of its design parameters (AGMA 2001-D04)"""
     def __repr__(self):
         return f"{self.__class__.__name__}(m={self.modulus}, N={self.teeth_num}, " \
-               f"\N{GREEK SMALL LETTER PHI}={self.pressure_angle}, " \
-               f"\N{GREEK SMALL LETTER PSI}={self.helix_angle}, b={self.width})"
+               f"phi={self.pressure_angle}, " \
+               f"psi={self.helix_angle}, b={self.width})"
 
     def __init__(self, modulus, teeth_num, rpm, Qv, width, bearing_span, pinion_offset,
                  enclosure, hardness, pressure_angle, helix_angle, grade, work_hours=0,
@@ -103,9 +103,9 @@ class HelicalGear(SpurGear):
         helix_angle = gear1.helix_angle
 
         # files path
-        j75_path = os.path.dirname(__file__) + "\\tables\\J75 - helix gear geometry factors.csv"
-        jPrime_path = os.path.dirname(
-            __file__) + "\\tables\\JPrime - helix gear geometry factors.csv"
+        j75_path = os.path.join(os.path.dirname(__file__), "tables", "J75 - helix gear geometry factors.csv")
+        jPrime_path = os.path.join(
+            os.path.dirname(__file__), "tables", "JPrime - helix gear geometry factors.csv")
 
         # load data
         j75_data = np.genfromtxt(j75_path, delimiter=',')
@@ -266,7 +266,7 @@ class HelicalGear(SpurGear):
                 centers_distance = 0.5 * gear.modulus * gear.teeth_num * (mG + 1)
                 volume = 0.25 * pi * (gear.pitch_diameter ** 2) * gear.width
                 f_string = f"m={gear.modulus}, N={gear.teeth_num}, b={gear.width:.2f}," \
-                           f"spring_index={centers_distance:.2f}, V={volume:.2f}, α={alpha:.4f}"
+                           f"spring_index={centers_distance:.2f}, V={volume:.2f}, alpha={alpha:.4f}"
 
                 if gear.width < 2 * pi * gear.axial_pitch:
                     # gear width is less than 2Px (b<Px), gear width should be increased
@@ -322,10 +322,10 @@ class HelicalGear(SpurGear):
                             v = gear.tangent_velocity
                             v_max = gear.maximum_velocity
                             if not isinstance(v_max, str):
-                                print(f"{f_string}, 2Px<b<Pd, α>1" if v < v_max
-                                      else "2Px<b<Pd, α>1, v>v_max")
+                                print(f"{f_string}, 2Px<b<Pd, alpha>1" if v < v_max
+                                      else "2Px<b<Pd, alpha>1, v>v_max")
                             else:
-                                print(f"{f_string}, 2Px<b<Pd, α>1")
+                                print(f"{f_string}, 2Px<b<Pd, alpha>1")
                         # add result to least of viable results
                         results_list.append({'m': gear.modulus, 'N': gear.teeth_num,
                                              'b': gear.width, 'spring_index': centers_distance,
@@ -342,10 +342,10 @@ class HelicalGear(SpurGear):
                             v = gear.tangent_velocity
                             v_max = gear.maximum_velocity
                             if not isinstance(v_max, str):
-                                print(f"{f_string}, 2Px<b<Pd, α<=1" if v < v_max
-                                      else "2Px<b<Pd, α<=1, v>v_max")
+                                print(f"{f_string}, 2Px<b<Pd, alpha<=1" if v < v_max
+                                      else "2Px<b<Pd, alpha<=1, v>v_max")
                             else:
-                                print(f"{f_string}, 2Px<b<Pd, α<=1")
+                                print(f"{f_string}, 2Px<b<Pd, alpha<=1")
 
                         # find optimize feature
                         # optimize by width

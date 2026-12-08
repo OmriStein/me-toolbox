@@ -6,6 +6,12 @@ from mpmath import sec
 from me_toolbox.tools import print_atributes
 from me_toolbox.fatigue import EnduranceLimit
 
+# ISO 3506-1 gives no proof strength for stainless bolts, only Rp0.2 (the yield strength).
+# Sp = 0.85 * Rp0.2 is our choice, not the standard's: it follows Bolt's own "85% of yield
+# strength if the proof strength is unknown" rule and keeps Sp just below yield, like the
+# steel grades (Sp/Sy = 0.88-0.94). TODO.md has an item to make it a parameter.
+STAINLESS_PROOF_RATIO = 0.85
+
 
 class Bolt:
     """Bolt class containing basic geometry attributes"""
@@ -26,7 +32,7 @@ class Bolt:
         :param float diameter: Nominal diameter
         :param float pitch: Thread's pitch
         :param float length: Bolt's length
-        :param float thread_length: Bolt's length
+        :param float thread_length: Length of the threaded part (Shigley: L_T = 2d + 6 for L <= 125 mm)
         :param float yield_strength: Bolt's yield strength
         :param float tensile_strength: Bolt's tensile strength
         :param float proof_strength: Bolt's proof strength (if unknown use 85% of yield strength)
@@ -145,13 +151,17 @@ class Bolt:
 
     @staticmethod
     def get_strength_prop(diameter, grade):
-        """Returns the proof strength, tensile strength and yield strength
+        """Returns the yield strength, tensile strength and proof strength
             of the bolt in accordance with its grade
             :param float diameter: Bolt's diameter
             :param string grade: Bolt's grade or class
-            options: ['4.6', '4.8', '5.8', '8.8', '9.8', '10.9', '12.9']
+            options: ['4.6', '4.8', '5.8', '8.8', '9.8', '10.9', '12.9'] (ISO 898-1, Shigley
+            table 8-11) and austenitic stainless ['A2-50', 'A2-70', 'A2-80', 'A4-50', 'A4-70',
+            'A4-80'] (ISO 3506-1). For stainless grades Sy is the 0.2% proof stress Rp0.2;
+            ISO 3506-1 gives no proof strength, so Sp = STAINLESS_PROOF_RATIO * Rp0.2 (0.85,
+            a choice rather than a standard value).
 
-            :returns: Proof-Strength, Ultimate-tensile-strength, Yield-strength
+            :returns: Yield-strength, Ultimate-tensile-strength, Proof-Strength
             :rtype: list
             """
         grade_prop = namedtuple('Grade', ['low', 'high', 'Sp', 'Sut', 'Sy'])
@@ -161,7 +171,13 @@ class Bolt:
                       '8.8': grade_prop(16, 36, 600, 830, 660),
                       '9.8': grade_prop(1.6, 16, 650, 900, 720),
                       '10.9': grade_prop(5, 36, 830, 1040, 940),
-                      '12.9': grade_prop(1.6, 36, 970, 1220, 1100)}
+                      '12.9': grade_prop(1.6, 36, 970, 1220, 1100),
+                      'A2-50': grade_prop(1.6, 39, STAINLESS_PROOF_RATIO * 210, 500, 210),
+                      'A2-70': grade_prop(1.6, 24, STAINLESS_PROOF_RATIO * 450, 700, 450),
+                      'A2-80': grade_prop(1.6, 24, STAINLESS_PROOF_RATIO * 600, 800, 600),
+                      'A4-50': grade_prop(1.6, 39, STAINLESS_PROOF_RATIO * 210, 500, 210),
+                      'A4-70': grade_prop(1.6, 24, STAINLESS_PROOF_RATIO * 450, 700, 450),
+                      'A4-80': grade_prop(1.6, 24, STAINLESS_PROOF_RATIO * 600, 800, 600)}
         if not isinstance(grade, str):
             raise KeyError(f"The grade should be a string")
         if diameter < grade_list[grade].low or diameter > grade_list[grade].high:

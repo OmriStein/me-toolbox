@@ -11,7 +11,7 @@ class Gear:
     """a Gear object"""
     def __repr__(self):
         return f"{self.__class__.__name__}(m={self.modulus}, N={self.teeth_num}, " \
-               f"\N{GREEK SMALL LETTER PHI}={self.pressure_angle}, b={self.width})"
+               f"phi={self.pressure_angle}, b={self.width})"
 
     def __init__(self, modulus, teeth_num, rpm, Qv, width, bearing_span, pinion_offset,
                  enclosure, hardness, pressure_angle, grade, work_hours, number_of_cycles,
@@ -293,9 +293,9 @@ class Gear:
 
         # load table according to pressure angle
         if pressure_angle == 20:
-            path = os.path.dirname(__file__) + "\\tables\\20deg - spur gear geometry factors.csv"
+            path = os.path.join(os.path.dirname(__file__), "tables", "20deg - spur gear geometry factors.csv")
         elif pressure_angle == 25:
-            path = os.path.dirname(__file__) + "\\tables\\25deg - spur gear geometry factors.csv"
+            path = os.path.join(os.path.dirname(__file__), "tables", "25deg - spur gear geometry factors.csv")
         else:
             raise ValueError("at spur gear Yj Factor: pressure angle is wrong")
 
