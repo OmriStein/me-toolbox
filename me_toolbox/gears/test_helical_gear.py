@@ -31,8 +31,7 @@ class TestHelicalGear(unittest.TestCase):
     def test_repr(self):
         self.assertEqual(
             repr(self.helical),
-            "HelicalGear(m=2, N=37, \N{GREEK SMALL LETTER PHI}=20, "
-            "\N{GREEK SMALL LETTER PSI}=20, b=50)")
+            "HelicalGear(m=2, N=37, phi=20, psi=20, b=50)")
 
     def test_tangent_modulus(self):
         expected = self.helical.modulus / cos(radians(self.helical.helix_angle))

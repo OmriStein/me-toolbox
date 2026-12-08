@@ -39,7 +39,7 @@ Things to improve or fix, found while reviewing the codebase.
   even corrected, this only estimates body-coil mass — extension springs also have hook mass,
   which this formula doesn't account for; whether that's worth modeling is a design decision,
   not a bug. Found while writing `test_extension_spring.py`
-  (pinned down as `test_weight_raises_due_to_total_coils`).
+  (tracked by `test_weight_uses_body_coils`, an expected failure until fixed).
 - [ ] **`ExtensionSpring.__repr__` never shows the actual hook shear yield percent**
   (extension_spring.py:20). `hook_normal_yield_percent` and `hook_shear_yield_percent` are two
   distinct, both-required constructor parameters (extension_spring.py:30-31). But the `__repr__`
@@ -61,8 +61,9 @@ Things to improve or fix, found while reviewing the codebase.
   the real cause instead of a clear error at the source.
 - [ ] `me_toolbox/gears/transmission.py` `ZE` property — swallows a `TypeError` (raised when a
   gear's `material` string isn't in the known elastic-modulus table) and silently returns
-  `None` instead of raising. Same family of bug as `Kb`/`YN` above. Found and pinned down as
-  current behavior while writing `test_transmission.py`.
+  `None` instead of raising. Same family of bug as `Kb`/`YN` above. Found while writing
+  `test_transmission.py`; tracked by `test_ZE_raises_for_invalid_material`, an expected
+  failure until fixed.
 - [ ] `me_toolbox/fatigue/fatigue_analysis.py` `miner_rule` (~line 461) — when
   `reversible_stress` falls outside both the LCF and HCF ranges, the code prints a warning but
   appends nothing, so `group[-1]` stays the raw `reversible_stress` instead of a cycle count.

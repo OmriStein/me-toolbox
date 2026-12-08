@@ -112,14 +112,16 @@ class TestTransmissionSpurGears(unittest.TestCase):
     def test_ZE_steel_on_steel(self):
         self.assertAlmostEqual(self.gearbox.ZE, 189.234939151512)
 
-    def test_ZE_returns_none_for_invalid_material(self):
-        # documents current (non-crashing) behavior: an unrecognized material name
-        # causes a TypeError inside the sqrt, which ZE swallows and returns None from
+    @unittest.expectedFailure  # known bug (TODO.md): ZE prints an error and returns None
+    def test_ZE_raises_for_invalid_material(self):
+        # an unrecognized material name should raise, not silently give ZE = None.
+        # Once ZE is fixed this reports an unexpected success: remove the decorator.
         pinion = make_pinion(material='unobtainium')
         gb = Transmission(gear1=pinion, oil_temp=65, reliability=0.999, power=50e3,
                           gear_ratio=3.1, driving_machine='uniform', driven_machine='uniform',
                           SF=1, SH=1)
-        self.assertIsNone(gb.ZE)
+        with self.assertRaises(ValueError):
+            gb.ZE
 
     def test_centers_distance(self):
         self.assertAlmostEqual(self.gearbox.centers_distance,

@@ -186,14 +186,15 @@ class TestExtensionSpring(unittest.TestCase):
 
     # --- weight & natural frequency -------------------------------------------------------------
 
-    def test_weight_raises_due_to_total_coils(self):
-        # HelicalCompressionSpring.weight() reads self.total_coils, which
-        # ExtensionSpring deliberately overrides to raise NotImplementedError.
-        # As a result weight() is unusable on ExtensionSpring even though it's
-        # not itself overridden - this looks like a real (if minor) bug in the
-        # library rather than intentional behavior, but the tests pin down
-        # what the code does today.
-        self.assertRaises(NotImplementedError, lambda: self.spring.weight)
+    @unittest.expectedFailure  # known bug (TODO.md): weight reads total_coils, which raises
+    def test_weight_uses_body_coils(self):
+        # the inherited weight multiplies by total_coils, which ExtensionSpring disables;
+        # it should use body_coils (hook mass is left out, as TODO.md notes).
+        # Once weight is fixed this reports an unexpected success: remove the decorator.
+        s = self.spring
+        area = 0.25 * pi * (s.wire_diameter * 1e-3) ** 2
+        expected = area * pi * s.diameter * 1e-3 * s.body_coils * s.density
+        self.assertAlmostEqual(s.weight, expected)
 
     def test_natural_frequency(self):
         # natural_frequency() uses sympy.sqrt internally so the values are

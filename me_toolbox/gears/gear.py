@@ -11,7 +11,7 @@ class Gear:
     """a Gear object"""
     def __repr__(self):
         return f"{self.__class__.__name__}(m={self.modulus}, N={self.teeth_num}, " \
-               f"\N{GREEK SMALL LETTER PHI}={self.pressure_angle}, b={self.width})"
+               f"phi={self.pressure_angle}, b={self.width})"
 
     def __init__(self, modulus, teeth_num, rpm, Qv, width, bearing_span, pinion_offset,
                  enclosure, hardness, pressure_angle, grade, work_hours, number_of_cycles,

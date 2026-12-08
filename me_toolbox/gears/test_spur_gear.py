@@ -26,7 +26,7 @@ class TestSpurGear(unittest.TestCase):
         self.gear2 = make_pinion(teeth_num=78, rpm=1500 / 3.1)
 
     def test_repr(self):
-        self.assertEqual(repr(self.pinion), "SpurGear(m=4, N=25, \N{GREEK SMALL LETTER PHI}=25, b=25)")
+        self.assertEqual(repr(self.pinion), "SpurGear(m=4, N=25, phi=25, b=25)")
 
     def test_ZI(self):
         mG = self.gear2.teeth_num / self.pinion.teeth_num

@@ -11,8 +11,8 @@ class HelicalGear(SpurGear):
     """A gear object that contains all of its design parameters (AGMA 2001-D04)"""
     def __repr__(self):
         return f"{self.__class__.__name__}(m={self.modulus}, N={self.teeth_num}, " \
-               f"\N{GREEK SMALL LETTER PHI}={self.pressure_angle}, " \
-               f"\N{GREEK SMALL LETTER PSI}={self.helix_angle}, b={self.width})"
+               f"phi={self.pressure_angle}, " \
+               f"psi={self.helix_angle}, b={self.width})"
 
     def __init__(self, modulus, teeth_num, rpm, Qv, width, bearing_span, pinion_offset,
                  enclosure, hardness, pressure_angle, helix_angle, grade, work_hours=0,
