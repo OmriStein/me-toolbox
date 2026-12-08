@@ -1,5 +1,6 @@
 from unittest import TestCase
 from math import pi, sqrt
+from numpy.testing import assert_allclose
 
 from me_toolbox.fasteners import Bolt
 
@@ -57,8 +58,8 @@ class TestBolt(TestCase):
         self.assertAlmostEqual(self.bolt.minor_area, 52.29231784971083)
 
     def test_stainless_strength_prop(self):
-        # ISO 3506-1: Rp0.2 doubles as proof strength, classes 70/80 only up to M24
-        self.assertEqual(Bolt.get_strength_prop(12, 'A4-70'), [450, 700, 450])
-        self.assertEqual(Bolt.get_strength_prop(36, 'A2-50'), [210, 500, 210])
+        # ISO 3506-1: Sy = Rp0.2, Sp = 0.85 * Rp0.2 (our choice), classes 70/80 only up to M24
+        assert_allclose(Bolt.get_strength_prop(12, 'A4-70'), [450, 700, 382.5])
+        assert_allclose(Bolt.get_strength_prop(36, 'A2-50'), [210, 500, 178.5])
         with self.assertRaises(Exception):
             Bolt.get_strength_prop(30, 'A2-80')

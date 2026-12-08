@@ -183,6 +183,14 @@ of sync with the current API:
   quantity is physically valid in) instead of removing the setters — keep the encapsulation,
   give it a job.
 
+## Assumptions to make configurable
+
+- [ ] `Bolt.get_strength_prop`: stainless (A2/A4) proof strength is `Sp = 0.85 * Rp0.2`
+  (`STAINLESS_PROOF_RATIO` in `fasteners/bolt.py`). ISO 3506-1 gives no proof strength, so the
+  0.85 is our choice. Let the caller pass the ratio (or Sp directly), e.g.
+  `get_strength_prop(d, 'A2-70', proof_ratio=0.9)`, and show it as an input on the Fasteners
+  page. It feeds `estimate_preload` (0.75/0.90 * Fp) and the proof safety factor `np`.
+
 ## Smaller code-quality items
 
 - [ ] `tools/helpers.py:23` has a bare `except Exception: continue` inside `print_atributes`
