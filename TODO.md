@@ -73,6 +73,56 @@ Things to improve or fix, found while reviewing the codebase.
   `fasteners` module itself as the first argument — looks like a copy-paste typo, should be a
   list of fastener/location data.
 
+## Formula bugs found by checking against the references
+
+Checked 2026-12-08: springs against Shigley 9th ed. Ch. 10, gears against ANSI/AGMA 2001-D04
+(and Shigley Ch. 14 where AGMA defers to AGMA 908). Several existing tests assert the current
+(wrong) values; update them with each fix, and add tests from the book examples
+(Ex 10-4, 10-6/10-7, 10-8; Ex 14-4, 14-5, 14-8 with AGMA's Cma).
+
+### Springs (Shigley Ch. 10)
+
+- [ ] `spring.py:166-171` torsion `Se` returns `Sr` (`percent_to_decimal` never raises), Eq 10-58.
+  Ex 10-8: nf 1.72 vs the book's 1.13 (unsafe).
+- [ ] `helical_torsion_spring.py:82` loaded diameter uses radians; Eq 10-53/54 need turns.
+  Ex 10-8 clearance -2.16 vs +0.56.
+- [ ] `helical_compression_spring.py:361` natural frequency 1000x low (G in MPa, d and D in m).
+  Ex 10-4: 0.287 vs 281 Hz.
+- [ ] `helical_torsion_spring.py:220` weight: leg term 1000x too big (mm * m^2).
+- [ ] `helical_torsion_spring.py:158-159` `Ko` is a copy of `Ki`; Eq 10-43 gives
+  (4C^2 + C - 1) / (4C(C + 1)).
+- [ ] `springs/tables` phosphor-bronze row 2 `min_d_in` 0.044 -> 0.022 (Table 10-4).
+- [ ] Decide: Goodman `Sse` uses the Gerber intercept (the course booklet's way); Shigley
+  Ex 10-4c gives nf 1.23 vs the code's 1.00.
+- [ ] Minor: extension spring index check never runs; C range 3-12 vs Shigley's 4-12;
+  extension fatigue with min == max force divides by zero.
+
+### Gears (AGMA 2001-D04)
+
+- [ ] G1 `transmission.py:205` contact stress uses each gear's own d; eq 1 uses the pinion's
+  operating pitch diameter for both. Gear's SH +78..105% in Ex 14-4/14-5/14-8 (unsafe).
+- [ ] G2 `gear.py:152` Cpf for 432 < F <= 1020 mm: `0.00815` -> `0.000815` (eq 41).
+- [ ] G4 `transmission.py:100` Ko medium shock / uniform: `15` -> `1.5`.
+- [ ] G5 `helical_gear.py:177` helical `Wr` applies `radians()` twice.
+- [ ] G6 `helical_gear.py:115-122` the helical gear gets the pinion's J.
+- [ ] G7 `gear.py:142` KH uses each gear's own d; Cpf uses the pinion's d (eq 39-41).
+- [ ] G8 `transmission.py:314` `minimal_hardness` contact branch uses `bending_stress`.
+- [ ] G9 gear2 passed without `gear_ratio` leaves it 0: the gear's CH (`Zw`) becomes 1 - A
+  (eq 32 needs mG), `check_undercut` divides by zero, center distance is 0.
+- [ ] G10 `transmission.py:414-419` an auto-generated gear2 copies the pinion's
+  `number_of_cycles` instead of dividing by the gear ratio.
+- [ ] G11 `gear.py:93` Kv at Qv = 5 uses the old C95 formula; D04 eq 21-23 cover it
+  (Av = 17 - Qv = 12). Qv = 12 is outside D04 (Kv = 1 is our choice).
+- [ ] G12 `gear.py` ZN knee at 3e6 should be 1e7 (Fig 17); YN knee at 2e6 should be 3e6 (Fig 18).
+- [ ] G13 `gear.py:348` N = 60 L n q, q = contacts per revolution (eq 48), not the contact ratio.
+- [ ] Decide: Ks - AGMA clause 20.2 says 1 for most gears; code uses 1/1.189 p^0.097 above
+  p = 8 mm (not AGMA).
+- [ ] Decide: Ytheta (KT) - AGMA clause 19 says 1 up to 250 F (121 C); code uses (273+T)/344
+  above 71 C (not AGMA).
+- [ ] Unverified (needs AGMA 908): 20 deg spur J table reads 3-11% above Shigley Fig 14-6;
+  Yz branch ranges; helical contact ratio mixes normal/transverse; `spur_gear.py:136`
+  `initial_width` uses `gear_ratio`; `helical_gear.py:266,271` normal module / `2*pi*px`.
+
 ## Dependency & packaging hygiene
 
 - [x] `icecream` is imported by `fatigue_analysis.py` but declared in neither
