@@ -73,9 +73,9 @@ class Transmission:
         :rtype: dict
         """
         if verbose:
-            print(f"Ko={self.Ko}, Yθ={self.Ytheta}, Yz=, {self.Yz}, ZE={self.ZE}, ZI={self.ZI}")
+            print(f"Ko={self.Ko}, Ytheta={self.Ytheta}, Yz={self.Yz}, ZE={self.ZE}, ZI={self.ZI}")
 
-        return {"Ko=": self.Ko, "Yθ=": self.Ytheta, "Yz=": self.Yz, "ZE=": self.ZE, "ZI=": self.ZI}
+        return {"Ko=": self.Ko, "Ytheta=": self.Ytheta, "Yz=": self.Yz, "ZE=": self.ZE, "ZI=": self.ZI}
 
     @property
     def Ytheta(self):

@@ -180,7 +180,7 @@ class SpurGear(Gear):
                         transmission.gear_ratio + 1)
                 volume = 0.25 * pi * (gear.pitch_diameter ** 2) * gear.width
                 f_string = f"m={gear.modulus}, N={gear.teeth_num}, b={gear.width:.2f}," \
-                           f"spring_index={centers_distance:.2f}, V={volume:.2f}, α={alpha:.4f}"
+                           f"spring_index={centers_distance:.2f}, V={volume:.2f}, alpha={alpha:.4f}"
 
                 if gear.width < 3 * pi * gear.modulus:
                     # gear width is less than 3πm (b<3πm), gear width should be increased
@@ -193,13 +193,13 @@ class SpurGear(Gear):
                         new_modulus = modulus_list[modulus_list.index(gear.modulus) - 1]
                     else:
                         raise ValueError(
-                            "at Optimize: b<3πm but the modulus is the lowest possible")
+                            "at Optimize: b<3*pi*m but the modulus is the lowest possible")
 
                     if verbose:
                         # printing step result
                         v = gear.tangent_velocity
                         v_max = gear.maximum_velocity
-                        msg = "b<3πm" if v < v_max else "b<3πm, v>v_max"
+                        msg = "b<3*pi*m" if v < v_max else "b<3*pi*m, v>v_max"
                         print(f_string, ',', msg)
 
                     # setting changes
@@ -213,7 +213,7 @@ class SpurGear(Gear):
                         # print step result
                         v = gear.tangent_velocity
                         v_max = gear.maximum_velocity
-                        msg = "b>5πm" if v < v_max else "b>5πm, v>v_max"
+                        msg = "b>5*pi*m" if v < v_max else "b>5*pi*m, v>v_max"
                         print(f_string, ',', msg)
 
                     # increasing teeth number by one
@@ -230,8 +230,8 @@ class SpurGear(Gear):
                             # print step result
                             v = gear.tangent_velocity
                             v_max = gear.maximum_velocity
-                            print(f"{f_string}, 3πm<b<5πm, α>1" if v < v_max
-                                  else "3πm<b<5πm, α>1, v>v_max")
+                            print(f"{f_string}, 3*pi*m<b<5*pi*m, alpha>1" if v < v_max
+                                  else "3*pi*m<b<5*pi*m, alpha>1, v>v_max")
 
                         # add result to least of viable results
                         results_list.append(
@@ -248,8 +248,8 @@ class SpurGear(Gear):
                             # print step result
                             v = gear.tangent_velocity
                             v_max = gear.maximum_velocity
-                            print(f"{f_string}, 3πm<b<5πm, α<=1" if v < v_max
-                                  else "3πm<b<5πm, α<=1, v>v_max")
+                            print(f"{f_string}, 3*pi*m<b<5*pi*m, alpha<=1" if v < v_max
+                                  else "3*pi*m<b<5*pi*m, alpha<=1, v>v_max")
 
                         # find optimize feature
                         # optimize by width
