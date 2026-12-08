@@ -1,5 +1,7 @@
 """module containing the BoltPattern class used for a bolt pattern strength analysis"""
-from numpy import array, cross, dot, sqrt
+import warnings
+
+from numpy import array, cross, dot, sqrt, nan
 from numpy.linalg import norm
 
 from me_toolbox.fatigue import FatigueAnalysis, EnduranceLimit
@@ -122,6 +124,11 @@ class BoltPattern:
             b += j * norm(rGi[i]) ** 2
 
         if b == 0:  # every bolt sits on G (a single bolt): no lever arm, so no torque shear
+            if norm(torque_around_G) > 0:
+                warnings.warn(f"In-plane torque of {norm(torque_around_G):g} about the bolt is "
+                              f"ignored: a single bolt cannot resist it by shear, so it is left "
+                              f"to friction under the head and the bolt is not checked for it",
+                              stacklevel=2)
             return [a * 0 for a in force_times_area]
         return [a / b for a in force_times_area]
 
@@ -199,6 +206,14 @@ class BoltPattern:
         b = 0
         for i, j in enumerate(self.total_stiffness):
             b += j * norm(distance_from_edge[i]) ** 2
+
+        if b == 0:  # every bolt sits on the tipping edge: no lever arm against the moment
+            if norm(moment_around_H) > 0:
+                warnings.warn(f"Every bolt lies on the tipping edge, so nothing resists the "
+                              f"bending moment of {norm(moment_around_H):g}: the joint tips "
+                              f"and the bending loads are NaN", stacklevel=2)
+                return [a * nan for a in force_times_stiffness]
+            return [a * 0 for a in force_times_stiffness]
         return [a / b for a in force_times_stiffness]
 
     @property
@@ -338,7 +353,7 @@ class BoltPattern:
             Se = endurance_limits[i].modified
             Sp = fastener.bolt.proof_strength
             if verbose:
-                print(f"σi={preload_stress}, σa={alt_stress}, σm={mean_stress}, Sut={Sut}, Se={Se}")
+                print(f"sigma_i={preload_stress}, sigma_a={alt_stress}, sigma_m={mean_stress}, Sut={Sut}, Se={Se}")
             nf = ((Se * (Sut - preload_stress)) /
                   (Sut * alt_stress + Se * (mean_stress - preload_stress)))
             ns = Sp / (mean_stress + alt_stress)

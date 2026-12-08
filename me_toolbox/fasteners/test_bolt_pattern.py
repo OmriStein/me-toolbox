@@ -1,3 +1,4 @@
+import warnings
 from unittest import TestCase
 from math import pi
 
@@ -341,6 +342,31 @@ class TestBoltPattern(TestCase):
         # an offset in-plane force has no other bolt to lever against: no 0/0, no torque shear
         pattern = BoltPattern([self.M10_fastener], [[0, 0, 0]], [0, -8500, 0], [30, 0, 100],
                               [[-20, -20], [20, -20]], 'shank')
-        assert_allclose(pattern.torque_shear_force, [[0, 0, 0]])
+        with self.assertWarnsRegex(UserWarning, "torque of 255000"):
+            assert_allclose(pattern.torque_shear_force, [[0, 0, 0]])
         assert_allclose(pattern.total_shear_force, [[0, -8500, 0]])
-        self.assertFalse(np.isnan(pattern.proof_safety_factor()))
+        with self.assertWarns(UserWarning):
+            self.assertFalse(np.isnan(pattern.proof_safety_factor()))
+
+    def test_bolt_on_tipping_edge_warns_and_gives_nan(self):
+        # the only bolt sits on the edge the joint tips about: the moment has no lever arm
+        pattern = BoltPattern([self.M10_fastener], [[0, 0, 0]], [0, -8500, 0], [0, 0, 100],
+                              [[-20, 0], [20, 0]], 'shank')
+        with self.assertWarnsRegex(UserWarning, "tipping edge"):
+            self.assertTrue(np.isnan(pattern.bending_normal_load).all())
+
+    def test_bolt_on_tipping_edge_without_moment_is_zero(self):
+        # a pull straight along the bolt makes no moment: no warning, no bending load
+        pattern = BoltPattern([self.M10_fastener], [[0, 0, 0]], [0, 0, 10000], [0, 0, 0],
+                              [[-20, 0], [20, 0]], 'shank')
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            assert_allclose(pattern.bending_normal_load, [[0, 0, 0]])
+
+    def test_single_bolt_without_torque_does_not_warn(self):
+        # the force passes through the bolt (only a bending moment): nothing is ignored
+        pattern = BoltPattern([self.M10_fastener], [[0, 0, 0]], [0, -8500, 0], [0, 0, 100],
+                              [[-20, -20], [20, -20]], 'shank')
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            assert_allclose(pattern.torque_shear_force, [[0, 0, 0]])
